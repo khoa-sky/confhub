@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Link="0-Docs\README.md" />
+    <None Include="..\AGENTS.md" Link="0-Docs\AGENTS.md" />
+    <None Include="..\docs\01_TONG_QUAN_DU_AN.md" Link="0-Docs\01_TONG_QUAN_DU_AN.md" />
+    <None Include="..\docs\02_CAC_GIAI_DOAN_DU_AN.md" Link="0-Docs\02_CAC_GIAI_DOAN_DU_AN.md" />
+    <None Include="..\docs\03_PHAN_CONG_VA_QUY_TAC_GIT.md" Link="0-Docs\03_PHAN_CONG_VA_QUY_TAC_GIT.md" />
+    <None Include="..\docs\04_HIEN_TRANG_DU_AN.md" Link="0-Docs\04_HIEN_TRANG_DU_AN.md" />
+  </ItemGroup>
+
+</Project>
