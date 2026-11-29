@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ConfHub — Đặc tả yêu cầu phần mềm (SRS v2.0)</title>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Cột trái: Thanh tab dọc -->
+    <aside class="sidebar" id="sidebar" aria-label="Mục lục SRS">
+      <div class="sidebar-header">
+        <div class="brand-row">
+          <div>
+            <div class="brand-title">ConfHub SRS</div>
+            <div class="brand-sub">v2.0 · IN4211 + IN4533 + IN4529</div>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="icon-btn" id="themeToggle" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng / Tối">🌓</button>
+            <button type="button" class="icon-btn mobile-only" id="closeSidebar" title="Đóng mục lục" aria-label="Đóng mục lục">✕</button>
+          </div>
+        </div>
+
+        <div class="overall-progress" title="Tiến độ tổng thể tất cả các mục">
+          <div class="overall-progress-top">
+            <span>Tiến độ tổng thể</span>
+            <strong id="sidebarPct">0%</strong>
+          </div>
+          <div class="bar"><i id="sidebarBar"></i></div>
+          <div class="overall-progress-sub" id="sidebarCount">0 / 0 mục hoàn thành</div>
+        </div>
+
+        <div class="search-box">
+          <input type="search" id="tabSearch" placeholder="Tìm mục SRS..." aria-label="Tìm mục SRS">
+        </div>
+      </div>
+
+      <nav class="tab-list" id="tabList" role="tablist" aria-orientation="vertical"></nav>
+
+      <div class="sidebar-footer">
+        <button type="button" class="btn-subtle" id="printBtn" title="In mục hiện tại">🖨️ In mục này</button>
+        <button type="button" class="btn-subtle danger" id="resetProgressBtn" title="Đặt lại toàn bộ dấu tick tiến độ">↺ Đặt lại tick</button>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Cột phải: Nội dung chi tiết của tab đang chọn -->
+    <div class="main-area">
+      <header class="topbar">
+        <button type="button" class="icon-btn mobile-only" id="openSidebar" title="Mở mục lục" aria-label="Mở mục lục">☰</button>
+        <div class="topbar-info">
+          <h1>ConfHub — Đặc tả yêu cầu phần mềm (SRS)</h1>
+          <div class="meta">
+            Đề tài 19 · Tích hợp <b>IN4211</b> (OOP) + <b>IN4533</b> (Back End) + <b>IN4529</b> (Front End) · Phiên bản 2.0 “Vừa phải nhưng đầy đủ” · Cập nhật 29/11/2026
+          </div>
+        </div>
+      </header>
+
+      <main class="content-scroll" id="contentScroll">
+        <article class="content-card" id="contentPanel" role="tabpanel"></article>
+
+        <footer class="pager" id="pager">
+          <button type="button" class="pager-btn" id="prevBtn">← Mục trước</button>
+          <span class="pager-hint" id="pagerHint"></span>
+          <button type="button" class="pager-btn" id="nextBtn">Mục tiếp →</button>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <!-- Khởi tạo bộ đăng ký section trước khi nạp các file phụ -->
+  <script>
+    window.SRS_SECTIONS = [];
+    window.registerSrsSection = function (section) {
+      window.SRS_SECTIONS.push(section);
+    };
+  </script>
+
+  <!-- Các file phụ: muốn sửa nội dung mục nào, chỉ cần sửa đúng file tương ứng trong thư mục sections/ -->
+  <script src="sections/00-tien-do.js"></script>
+  <script src="sections/01-tong-quan.js"></script>
+  <script src="sections/02-pham-vi.js"></script>
+  <script src="sections/03-tac-nhan.js"></script>
+  <script src="sections/04-quy-tac-nghiep-vu.js"></script>
+  <script src="sections/05-yeu-cau-chuc-nang.js"></script>
+  <script src="sections/06-man-hinh.js"></script>
+  <script src="sections/07-giao-dien-api.js"></script>
+  <script src="sections/08-du-lieu.js"></script>
+  <script src="sections/09-phi-chuc-nang.js"></script>
+  <script src="sections/10-kien-truc.js"></script>
+  <script src="sections/11-phan-cong.js"></script>
+  <script src="sections/12-lo-trinh.js"></script>
+  <script src="sections/13-kiem-thu-dod.js"></script>
+  <script src="sections/14-rui-ro.js"></script>
+
+  <!-- Mermaid CDN (tự động vẽ sơ đồ kiến trúc nếu có mạng; offline vẫn hiển thị rõ code Mermaid) -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</body>
+</html>

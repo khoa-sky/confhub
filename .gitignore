@@ -34,3 +34,10 @@ coverage-report/
 TestResults/
 *.trx
 coverage.cobertura.xml
+
+# Frontend (Node / Vite / Playwright)
+node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+
