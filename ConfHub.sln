@@ -13,6 +13,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "0-Docs", "0-Docs", "{A11111
 		docs\02_CAC_GIAI_DOAN_DU_AN.md = docs\02_CAC_GIAI_DOAN_DU_AN.md
 		docs\03_PHAN_CONG_VA_QUY_TAC_GIT.md = docs\03_PHAN_CONG_VA_QUY_TAC_GIT.md
 		docs\04_HIEN_TRANG_DU_AN.md = docs\04_HIEN_TRANG_DU_AN.md
+		docs\PHUONG_AN_VUA_PHAI_DAY_DU.md = docs\PHUONG_AN_VUA_PHAI_DAY_DU.md
+		docs\API_CONTRACT.md = docs\API_CONTRACT.md
+		docs\HUONG_DAN_CHAY_VA_GIT.md = docs\HUONG_DAN_CHAY_VA_GIT.md
+		docs\KIEM_THU_VA_MINH_CHUNG.md = docs\KIEM_THU_VA_MINH_CHUNG.md
+		docs\srs\index.html = docs\srs\index.html
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConfHub.Domain", "ConfHub.Domain\ConfHub.Domain.csproj", "{D68F04E8-D6C4-4872-93B0-C475DAA84D38}"
