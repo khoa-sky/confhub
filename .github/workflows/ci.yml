@@ -2,12 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "feature/**" ]
   pull_request:
     branches: [ main ]
 
 jobs:
-  build-test:
+  backend-build-test:
+    name: Backend (.NET 10 Build & Test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,8 +34,47 @@ jobs:
           name: coverage-report
           path: '**/coverage.cobertura.xml'
 
+  frontend-build-test:
+    name: Frontend (React 19 Typecheck & Vitest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package.json
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run Vitest unit tests
+        run: npm run test
+
+      - name: Build production SPA bundle
+        run: npm run build
+
+  validate-infra-and-postman:
+    name: Validate Docker Compose & Postman Collection
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml syntax
+        run: docker compose config -q
+
+      - name: Validate Postman Collection JSON schema
+        run: jq -e '.info.name and (.item | length >= 15)' infra/postman/confhub.collection.json > /dev/null
+
   push-image:
-    needs: build-test
+    needs: [backend-build-test, frontend-build-test, validate-infra-and-postman]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -50,7 +90,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push Docker image
+      - name: Build and push API Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
