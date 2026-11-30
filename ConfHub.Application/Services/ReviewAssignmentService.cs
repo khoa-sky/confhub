@@ -1,25 +1,27 @@
 using ConfHub.Application.DTOs;
 using ConfHub.Application.Interfaces;
+using ConfHub.Domain.Entities;
 using ConfHub.Domain.Enums;
+using ConfHub.Domain.Exceptions;
 using ConfHub.Domain.Interfaces;
 using Microsoft.Extensions.Logging;
 
 namespace ConfHub.Application.Services;
 
-/// <summary>Lệnh phân công phản biện kín cho một bài báo (Chair).</summary>
+/// <summary>Command for assigning a blind reviewer to a paper (Chair).</summary>
 public record AssignReviewerCommand(
     Guid PaperId,
     Guid ReviewerId,
     NotificationChannel NotificationChannel = NotificationChannel.Email);
 
-/// <summary>Lệnh xác nhận (Chấp nhận / Từ chối) lời mời phản biện qua liên kết dùng 1 lần.</summary>
+/// <summary>Command for responding (Accept / Decline) to a one-time review invitation link.</summary>
 public record RespondToInvitationCommand(
     string InvitationToken,
     bool Accept);
 
 /// <summary>
-/// [THÀNH VIÊN 4 - BLIND ASSIGNMENT &amp; ONE-TIME INVITATION] Dịch vụ phân công phản biện kín
-/// và xử lý Liên kết mời phản biện có chữ ký HMAC-SHA256 chỉ dùng 1 lần (Chức năng đặc thù ĐT19).
+/// [OOP-3 - BLIND ASSIGNMENT &amp; ONE-TIME INVITATION] Service for assigning blind reviewers
+/// and processing HMAC-SHA256 signed one-time invitation links (Topic 19 Special Feature).
 /// </summary>
 public sealed class ReviewAssignmentService(
     IPaperRepository papers,
@@ -30,56 +32,127 @@ public sealed class ReviewAssignmentService(
     IUnitOfWork unitOfWork,
     ILogger<ReviewAssignmentService> logger)
 {
-    /// <summary>
-    /// Phân công người phản biện cho bài báo và sinh liên kết mời dùng 1 lần.
-    /// Bắt buộc tuân thủ luật ĐT19:
-    /// - Không phân công trùng người cho cùng 1 bài (409 Conflict).
-    /// - Mỗi bài tối đa 2 phản biện (409 Conflict).
-    /// - Phản biện KHÔNG được cùng đơn vị công tác (Affiliation) với tác giả (400 Bad Request).
-    /// </summary>
-    public Task<ReviewAssignmentDto> AssignReviewerAsync(AssignReviewerCommand cmd, CancellationToken ct = default)
-    {
-        // TODO [Thành viên 4 (feature/m4-blind-assignment-invitation)]:
-        // 1. Lấy bài báo từ papers.GetByIdAsync(...) và thông tin phản biện từ userAccounts.FindByIdAsync(...).
-        // 2. Kiểm tra trùng phân công qua assignments.ExistsAsync(...) -> nếu trùng ném ConflictException.
-        // 3. Đếm số phản biện hiện tại qua assignments.CountActiveByPaperIdAsync(...).
-        // 4. Gọi paper.EnsureCanAssignReviewer(reviewer.Id, reviewer.Affiliation, currentActiveCount).
-        // 5. Sinh token mời có chữ ký HMAC-SHA256 qua invitationTokens.GenerateToken(paper.Id, reviewer.Id).
-        // 6. Tạo ReviewAssignment.Create(...), lưu qua unitOfWork.SaveChangesAsync(ct).
-        // 7. Dùng Factory Pattern: notificationFactory.Create(cmd.NotificationChannel).SendAsync(...) để gửi link mời.
-        _ = (papers, assignments, userAccounts, invitationTokens, notificationFactory, unitOfWork, logger);
-        throw new NotImplementedException("TODO [M4 - Blind Assignment & Invitation]: Cài đặt ReviewAssignmentService.AssignReviewerAsync(...)");
-    }
+    private const string InvitationBaseUrl = "http://localhost:8080/invitations/respond?token=";
 
     /// <summary>
-    /// Xác thực và tiêu thụ Liên kết mời phản biện chỉ dùng 1 lần (One-time Invitation Link).
-    /// Kiểm tra chữ ký HMAC-SHA256 TRƯỚC, sau đó kiểm tra hạn dùng, cuối cùng kiểm tra cờ IsInvitationUsed trong DB.
+    /// Assigns a blind reviewer to a paper and generates a one-time HMAC-SHA256 invitation link.
+    /// Enforces Topic 19 rules:
+    /// - No duplicate reviewer assignment for the same paper (409 Conflict).
+    /// - Maximum 2 active reviewers per paper (409 Conflict).
+    /// - Reviewer cannot have the same affiliation as the author (400 Bad Request).
     /// </summary>
-    public Task<ReviewAssignmentDto> RespondToInvitationAsync(RespondToInvitationCommand cmd, CancellationToken ct = default)
+    public async Task<ReviewAssignmentDto> AssignReviewerAsync(AssignReviewerCommand cmd, CancellationToken ct = default)
     {
-        // TODO [Thành viên 4 (feature/m4-blind-assignment-invitation)]:
-        // 1. Gọi invitationTokens.ValidateToken(cmd.InvitationToken).
-        //    - Nếu InvalidSignature -> Ném BusinessRuleException (400).
-        //    - Nếu Expired -> Ném BusinessRuleException (400).
-        // 2. Tìm phân công theo tokenHash qua assignments.GetByTokenHashAsync(tokenHash, ct) (không thấy ném NotFoundException 404).
-        // 3. Gọi assignment.ConsumeOneTimeInvitation(cmd.Accept, DateTime.UtcNow) (nếu đã dùng rồi sẽ ném ConflictException 409).
-        // 4. Gọi unitOfWork.SaveChangesAsync(ct) và trả về DTO.
-        throw new NotImplementedException("TODO [M4 - Blind Assignment & Invitation]: Cài đặt ReviewAssignmentService.RespondToInvitationAsync(...)");
+        var paper = await papers.GetByIdAsync(cmd.PaperId, ct)
+            ?? throw new NotFoundException($"Paper '{cmd.PaperId}' was not found.");
+
+        var reviewer = await userAccounts.FindByIdAsync(cmd.ReviewerId, ct)
+            ?? throw new NotFoundException($"Reviewer user '{cmd.ReviewerId}' was not found.");
+
+        if (await assignments.ExistsAsync(cmd.PaperId, cmd.ReviewerId, ct))
+        {
+            throw new ConflictException($"Reviewer '{reviewer.Email}' is already assigned to paper '{paper.Title}'.");
+        }
+
+        var currentActiveCount = await assignments.CountActiveByPaperIdAsync(cmd.PaperId, ct);
+        paper.EnsureCanAssignReviewer(reviewer.Id, reviewer.Affiliation, currentActiveCount);
+
+        var (rawSignedToken, tokenHash, expiresAtUtc) = invitationTokens.GenerateToken(paper.Id, reviewer.Id);
+
+        var assignment = ReviewAssignment.Create(
+            paper.Id,
+            reviewer.Id,
+            reviewer.DisplayName,
+            reviewer.Email,
+            reviewer.Affiliation,
+            tokenHash,
+            expiresAtUtc);
+
+        assignments.Add(assignment);
+        paper.MarkUnderReview();
+
+        await unitOfWork.SaveChangesAsync(ct);
+
+        var invitationUrl = $"{InvitationBaseUrl}{Uri.EscapeDataString(rawSignedToken)}";
+
+        var notifier = notificationFactory.Create(cmd.NotificationChannel);
+        await notifier.SendAsync(
+            reviewer.Email,
+            $"[ConfHub] Blind Review Invitation: {paper.Title}",
+            $"You have been invited to review '{paper.Title}'. One-time invitation link (valid until {expiresAtUtc:u}): {invitationUrl}",
+            ct);
+
+        logger.LogInformation(
+            "Assigned blind reviewer {ReviewerId} ({ReviewerAffiliation}) to paper {PaperId} via channel {Channel}",
+            reviewer.Id, reviewer.Affiliation, paper.Id, cmd.NotificationChannel);
+
+        return assignment.ToDto(paper.Title, rawSignedToken, invitationUrl);
     }
 
-    /// <summary>Lấy danh sách phân công phản biện của một bài báo (Chair).</summary>
-    public Task<IReadOnlyList<ReviewAssignmentDto>> GetAssignmentsByPaperAsync(Guid paperId, CancellationToken ct = default)
+    /// <summary>
+    /// Validates and consumes a one-time HMAC-SHA256 review invitation link.
+    /// Verifies the HMAC-SHA256 signature FIRST, then checks expiration, and finally checks IsInvitationUsed in DB.
+    /// </summary>
+    public async Task<ReviewAssignmentDto> RespondToInvitationAsync(RespondToInvitationCommand cmd, CancellationToken ct = default)
     {
-        // TODO [Thành viên 4 (feature/m4-blind-assignment-invitation)]:
-        // Lấy danh sách phân công theo paperId.
-        throw new NotImplementedException("TODO [M4 - Blind Assignment & Invitation]: Cài đặt GetAssignmentsByPaperAsync(...)");
+        var (validationResult, _, tokenHash) = invitationTokens.ValidateToken(cmd.InvitationToken);
+
+        if (validationResult == InvitationTokenValidationResult.InvalidSignature)
+        {
+            throw new BusinessRuleException("Invalid or tampered one-time invitation token signature.");
+        }
+
+        if (validationResult == InvitationTokenValidationResult.Expired)
+        {
+            throw new BusinessRuleException("One-time invitation token has expired.");
+        }
+
+        var assignment = await assignments.GetByTokenHashAsync(tokenHash, ct)
+            ?? throw new NotFoundException("Review invitation record was not found.");
+
+        assignment.ConsumeOneTimeInvitation(cmd.Accept, DateTime.UtcNow);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        var paper = await papers.GetByIdAsync(assignment.PaperId, ct);
+        var paperTitle = paper?.Title ?? string.Empty;
+
+        logger.LogInformation(
+            "Reviewer {ReviewerId} responded to one-time invitation for paper {PaperId}: Status={Status}",
+            assignment.ReviewerId, assignment.PaperId, assignment.Status);
+
+        return assignment.ToDto(paperTitle);
     }
 
-    /// <summary>Lấy danh sách bài báo được phân công cho người phản biện đang đăng nhập.</summary>
-    public Task<IReadOnlyList<ReviewAssignmentDto>> GetAssignmentsForReviewerAsync(Guid reviewerId, CancellationToken ct = default)
+    /// <summary>Lists all review assignments for a specific paper (Chair).</summary>
+    public Task<IReadOnlyList<ReviewAssignmentDto>> GetAssignmentsForPaperAsync(Guid paperId, CancellationToken ct = default) =>
+        GetAssignmentsByPaperAsync(paperId, ct);
+
+    /// <summary>Lists all review assignments for a specific paper (Chair).</summary>
+    public async Task<IReadOnlyList<ReviewAssignmentDto>> GetAssignmentsByPaperAsync(Guid paperId, CancellationToken ct = default)
     {
-        // TODO [Thành viên 4 (feature/m4-blind-assignment-invitation)]:
-        // Lấy danh sách phân công theo reviewerId.
-        throw new NotImplementedException("TODO [M4 - Blind Assignment & Invitation]: Cài đặt GetAssignmentsForReviewerAsync(...)");
+        var paper = await papers.GetByIdAsync(paperId, ct)
+            ?? throw new NotFoundException($"Paper '{paperId}' was not found.");
+
+        var list = await assignments.GetByPaperIdAsync(paperId, ct);
+        return list.Select(a => a.ToDto(paper.Title)).ToList();
+    }
+
+    /// <summary>Lists all review assignments assigned to the current reviewer.</summary>
+    public Task<IReadOnlyList<ReviewAssignmentDto>> GetMyAssignmentsAsync(Guid reviewerId, CancellationToken ct = default) =>
+        GetAssignmentsForReviewerAsync(reviewerId, ct);
+
+    /// <summary>Lists all review assignments assigned to the current reviewer.</summary>
+    public async Task<IReadOnlyList<ReviewAssignmentDto>> GetAssignmentsForReviewerAsync(Guid reviewerId, CancellationToken ct = default)
+    {
+        var list = await assignments.GetByReviewerIdAsync(reviewerId, ct);
+        var results = new List<ReviewAssignmentDto>(list.Count);
+
+        foreach (var assignment in list)
+        {
+            var paper = await papers.GetByIdAsync(assignment.PaperId, ct);
+            results.Add(assignment.ToDto(paper?.Title ?? string.Empty));
+        }
+
+        return results;
     }
 }

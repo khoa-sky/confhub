@@ -29,7 +29,7 @@ public sealed class AssignReviewerRequest
 public sealed class RespondToInvitationRequest
 {
     /// <summary>Signed HMAC-SHA256 one-time invitation token (base64url(payload).base64url(signature)).</summary>
-    [Required(ErrorMessage = "InvitationToken không được để trống.")]
+    [Required(ErrorMessage = "InvitationToken is required.")]
     public string InvitationToken { get; init; } = string.Empty;
 
     /// <summary>True to accept the review assignment, false to decline.</summary>
