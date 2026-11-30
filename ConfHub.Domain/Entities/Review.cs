@@ -54,11 +54,29 @@ public class Review
         string commentsForAuthor,
         string? confidentialCommentsForChair = null)
     {
-        // TODO [Thành viên 1 - Team Lead (feature/m1-lead-core-devops)]:
-        // 1. Kiểm tra score trong khoảng [1..5] (sai ném BusinessRuleException).
-        // 2. Kiểm tra commentsForAuthor không được rỗng.
-        // 3. Khởi tạo và trả về đối tượng Review.
-        throw new NotImplementedException("TODO [M1 - Team Lead]: Cài đặt Review.Create(...)");
+        if (reviewAssignmentId == Guid.Empty)
+            throw new ArgumentException("ReviewAssignmentId is required.", nameof(reviewAssignmentId));
+        if (paperId == Guid.Empty)
+            throw new ArgumentException("PaperId is required.", nameof(paperId));
+        if (reviewerId == Guid.Empty)
+            throw new ArgumentException("ReviewerId is required.", nameof(reviewerId));
+        if (score < MinScore || score > MaxScore)
+            throw new BusinessRuleException($"Review score must be between {MinScore} and {MaxScore}.");
+        if (string.IsNullOrWhiteSpace(commentsForAuthor))
+            throw new ArgumentException("CommentsForAuthor cannot be empty.", nameof(commentsForAuthor));
+
+        return new Review
+        {
+            Id = Guid.NewGuid(),
+            ReviewAssignmentId = reviewAssignmentId,
+            PaperId = paperId,
+            ReviewerId = reviewerId,
+            Score = score,
+            Recommendation = (ReviewRecommendation)score,
+            CommentsForAuthor = commentsForAuthor.Trim(),
+            ConfidentialCommentsForChair = confidentialCommentsForChair?.Trim() ?? string.Empty,
+            ReviewedAtUtc = DateTime.UtcNow
+        };
     }
 
     /// <summary>Trả về chuỗi tóm tắt ẩn danh cho tác giả.</summary>
