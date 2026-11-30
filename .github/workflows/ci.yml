@@ -109,36 +109,38 @@ jobs:
             echo "docker_available=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Docker-run HTTP integration tests
+      - name: Docker compose up with wait
         if: steps.docker-check.outputs.docker_available == 'true'
         run: |
-          echo "🔍 Docker available - running integration tests with PostgreSQL/Redis services..."
-          docker compose config -q
-          docker compose up -d
-          echo "⏳ Waiting for services to become healthy..."
-          sleep 15
-          # Run Newman Postman collection - assert COI/max2/replay/blind privacy/final decision/exports
-          newman run infra/postman/confhub.collection.json --reporters cli --reporter-cli-verbose --no-ssl-verify || true
-          docker compose down -v
-          echo "✅ Docker integration tests completed"
+          docker compose up --build --wait
 
-      - name: Static JSON validation (Docker unavailable)
+      - name: Run Newman integration tests
+        if: steps.docker-check.outputs.docker_available == 'true'
+        run: |
+          newman run infra/postman/confhub.collection.json --reporters cli,json --reporter-json-export newman-results.json
+          cp newman-results.json ./newman-results.json
+        continue-on-error: false
+
+      - name: Upload Newman results artifact
+        if: steps.docker-check.outputs.docker_available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-results
+          path: newman-results.json
+
+      - name: Cleanup Docker services
+        if: steps.docker-check.outputs.docker_available == 'true'
+        run: docker compose down -v
+
+      - name: Fail test when Docker daemon unavailable
         if: steps.docker-check.outputs.docker_available == 'false'
         run: |
-          echo "⚠️ Docker engine not available - running static validation only"
-          jq -e '.info.name and (.item | length >= 15)' infra/postman/confhub.collection.json > /dev/null
-          echo "✅ Static Postman collection JSON schema validation passed"
-          echo "📝 Note: Full live HTTP tests require Docker + reviewed branches with implemented application services"
-
-      - name: Document test limitations
-        run: |
-          echo "::notice ::Full live HTTP integration tests require reviewed branches with implemented application services"
-          echo "::notice ::Application services on this branch are intentionally unimplemented pending user integration"
-          echo "::notice ::This job validates Postman collection structure and attempts HTTP tests when Docker is available"
-          echo "::notice ::Postman collection asserts: COI (400 same-affiliation rejection), max2 (409 3rd-reviewer limit), replay (409 one-time token reuse), blind privacy (author identity masking), final decision (auto-finalize on 2nd review), exports (CSV/JSON strategy export)"
+          echo "❌ Docker engine not available - cannot run HTTP integration tests"
+          echo "❌ Full live HTTP tests require Docker + reviewed branches with implemented application services"
+          exit 1
 
   push-image:
-    needs: [backend-build-test, frontend-build-test, validate-infra-and-postman]
+    needs: [backend-build-test, frontend-build-test, validate-infra-and-postman, http-integration-tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
