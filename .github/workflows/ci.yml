@@ -100,10 +100,10 @@ jobs:
       - name: Validate Postman collection JSON schema
         run: jq -e '.info.name and (.item | length >= 15)' infra/postman/confhub.collection.json > /dev/null
 
-      - name: Check Docker availability
+      - name: Check Docker daemon availability
         id: docker-check
         run: |
-          if docker compose version > /dev/null 2>&1; then
+          if docker info > /dev/null 2>&1; then
             echo "docker_available=true" >> $GITHUB_OUTPUT
           else
             echo "docker_available=false" >> $GITHUB_OUTPUT
@@ -112,25 +112,26 @@ jobs:
       - name: Docker compose up with wait
         if: steps.docker-check.outputs.docker_available == 'true'
         run: |
-          docker compose up --build --wait
+          docker compose up --build --wait --wait-timeout 180
 
       - name: Run Newman integration tests
         if: steps.docker-check.outputs.docker_available == 'true'
         run: |
           newman run infra/postman/confhub.collection.json --reporters cli,json --reporter-json-export newman-results.json
-          cp newman-results.json ./newman-results.json
         continue-on-error: false
 
       - name: Upload Newman results artifact
-        if: steps.docker-check.outputs.docker_available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: newman-results
           path: newman-results.json
 
       - name: Cleanup Docker services
-        if: steps.docker-check.outputs.docker_available == 'true'
-        run: docker compose down -v
+        if: always()
+        run: |
+          if [ "${DOCKER_AVAILABLE:-false}" = "true" ]; then
+            docker compose down -v || true
+          fi
 
       - name: Fail test when Docker daemon unavailable
         if: steps.docker-check.outputs.docker_available == 'false'
