@@ -1,5 +1,7 @@
 using ConfHub.Application.DTOs;
+using ConfHub.Domain.Entities;
 using ConfHub.Domain.Enums;
+using ConfHub.Domain.Exceptions;
 using ConfHub.Domain.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -40,7 +42,8 @@ public record GetPapersQuery(
     PaperStatus? Status,
     string? Search,
     int Page = 1,
-    int PageSize = 10);
+    int PageSize = 10,
+    Guid? AuthorId = null);
 
 /// <summary>
 /// [THÀNH VIÊN 3 - PAPER SUBMISSION] Dịch vụ quản lý Hội nghị, Nộp bài báo, Phân trang,
@@ -54,87 +57,208 @@ public sealed class PaperService(
     ILogger<PaperService> logger)
 {
     /// <summary>Lấy danh sách tất cả hội nghị.</summary>
-    public Task<IReadOnlyList<ConferenceDto>> GetConferencesAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<ConferenceDto>> GetConferencesAsync(CancellationToken ct = default)
     {
-        // TODO [Thành viên 3 (feature/m3-paper-submission)]:
-        // Gọi conferences.GetAllAsync(ct) và ánh xạ sang danh sách ConferenceDto.
-        _ = (conferences, papers, assignments, unitOfWork, logger);
-        throw new NotImplementedException("TODO [M3 - Paper Submission]: Cài đặt PaperService.GetConferencesAsync(...)");
+        var list = await conferences.GetAllAsync(ct);
+        return list.Select(c => c.ToDto()).ToList();
     }
 
     /// <summary>Tạo hội nghị mới (Chỉ dành cho Chair).</summary>
-    public Task<ConferenceDto> CreateConferenceAsync(CreateConferenceCommand cmd, CancellationToken ct = default)
+    public async Task<ConferenceDto> CreateConferenceAsync(CreateConferenceCommand cmd, CancellationToken ct = default)
     {
-        // TODO [Thành viên 3 (feature/m3-paper-submission)]:
-        // Tạo entity Conference.Create(...), gọi conferences.Add(...), lưu qua unitOfWork.SaveChangesAsync(ct) và trả về DTO.
-        throw new NotImplementedException("TODO [M3 - Paper Submission]: Cài đặt PaperService.CreateConferenceAsync(...)");
+        ArgumentNullException.ThrowIfNull(cmd);
+
+        var conference = Conference.Create(
+            cmd.Acronym,
+            cmd.Name,
+            cmd.Description,
+            cmd.SubmissionDeadlineUtc);
+
+        conferences.Add(conference);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        logger.LogInformation("Created conference {ConferenceId} ('{Acronym}') with deadline {DeadlineUtc:O}.",
+            conference.Id, conference.Acronym, conference.SubmissionDeadlineUtc);
+
+        return conference.ToDto();
     }
 
     /// <summary>Tìm kiếm và phân trang bài báo bằng IQueryable.</summary>
-    public Task<PagedResult<PaperDetailDto>> SearchPapersAsync(GetPapersQuery query, CancellationToken ct = default)
+    public async Task<PagedResult<PaperDetailDto>> SearchPapersAsync(GetPapersQuery query, CancellationToken ct = default)
     {
-        // TODO [Thành viên 3 (feature/m3-paper-submission)]:
-        // 1. Chuẩn hóa phân trang bằng PageRequest.Of(query.Page, query.PageSize).
-        // 2. Gọi papers.SearchAsync(...) và đóng gói kết quả vào PagedResult<PaperDetailDto>.
-        throw new NotImplementedException("TODO [M3 - Paper Submission]: Cài đặt PaperService.SearchPapersAsync(...)");
+        ArgumentNullException.ThrowIfNull(query);
+
+        var pageRequest = PageRequest.Of(query.Page, query.PageSize);
+        if (query.AuthorId.HasValue)
+        {
+            var owned = await papers.GetByAuthorIdAsync(query.AuthorId.Value, ct);
+            var filtered = owned.Where(p => !query.ConferenceId.HasValue || p.ConferenceId == query.ConferenceId.Value)
+                .Where(p => !query.Status.HasValue || p.Status == query.Status.Value)
+                .Where(p => string.IsNullOrWhiteSpace(query.Search) || p.Title.Contains(query.Search, StringComparison.OrdinalIgnoreCase)
+                    || p.Abstract.Contains(query.Search, StringComparison.OrdinalIgnoreCase)
+                    || p.Keywords.Contains(query.Search, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(p => p.SubmittedAtUtc).ToList();
+            return new PagedResult<PaperDetailDto>(filtered.Skip(pageRequest.Skip).Take(pageRequest.PageSize)
+                .Select(p => p.ToDetailDto()).ToList(), filtered.Count, pageRequest.Page, pageRequest.PageSize);
+        }
+        var (items, totalCount) = await papers.SearchAsync(
+            query.ConferenceId,
+            query.Status,
+            query.Search,
+            pageRequest.Skip,
+            pageRequest.PageSize,
+            ct);
+
+        var dtoItems = items.Select(p => p.ToDetailDto()).ToList();
+        return new PagedResult<PaperDetailDto>(dtoItems, totalCount, pageRequest.Page, pageRequest.PageSize);
     }
 
     /// <summary>
     /// Xem chi tiết bài báo dành cho Tác giả hoặc Ban chương trình (Chair).
     /// Bắt buộc kiểm tra chống IDOR (OWASP A01): Tác giả chỉ được xem bài của chính mình!
     /// </summary>
-    public Task<PaperDetailDto> GetPaperByIdForAuthorOrChairAsync(
+    public async Task<PaperDetailDto> GetPaperByIdForAuthorOrChairAsync(
         Guid paperId,
         Guid requestingUserId,
         bool isChair,
         CancellationToken ct = default)
     {
-        // TODO [Thành viên 3 (feature/m3-paper-submission)]:
-        // 1. Tìm bài báo qua papers.GetByIdAsync(paperId, ct), không có thì ném NotFoundException (404).
-        // 2. Nếu (!isChair && paper.AuthorId != requestingUserId) -> Ném ForbiddenAccessException (403 - Chống IDOR).
-        // 3. Trả về paper.ToDetailDto().
-        throw new NotImplementedException("TODO [M3 - Paper Submission]: Cài đặt PaperService.GetPaperByIdForAuthorOrChairAsync(...)");
+        var paper = await papers.GetByIdAsync(paperId, ct);
+        if (paper is null)
+        {
+            throw new NotFoundException($"Paper with ID '{paperId}' was not found.");
+        }
+
+        if (!isChair && paper.AuthorId != requestingUserId)
+        {
+            logger.LogWarning("IDOR blocked: User {UserId} attempted to access Paper {PaperId} owned by {AuthorId}.",
+                requestingUserId, paperId, paper.AuthorId);
+            throw new ForbiddenAccessException("You do not have permission to access another author's paper submission.");
+        }
+
+        return paper.ToDetailDto();
     }
 
     /// <summary>
     /// Xem bài báo ở chế độ Phản biện kín (Blind Review): Ẩn toàn bộ tên, email và đơn vị của tác giả.
     /// </summary>
-    public Task<BlindPaperDto> GetBlindPaperForReviewerAsync(
+    public async Task<BlindPaperDto> GetBlindPaperForReviewerAsync(
         Guid paperId,
         Guid reviewerId,
         bool isChair,
         CancellationToken ct = default)
     {
-        // TODO [Thành viên 3 (feature/m3-paper-submission)]:
-        // 1. Kiểm tra bài báo tồn tại.
-        // 2. Kiểm tra reviewerId đã được phân công chấm bài này chưa qua assignments.ExistsAsync(paperId, reviewerId, ct).
-        // 3. Trả về paper.ToBlindDto() (không chứa thông tin tác giả).
-        throw new NotImplementedException("TODO [M3 - Paper Submission]: Cài đặt PaperService.GetBlindPaperForReviewerAsync(...)");
+        var paper = await papers.GetByIdAsync(paperId, ct);
+        if (paper is null)
+        {
+            throw new NotFoundException($"Paper with ID '{paperId}' was not found.");
+        }
+
+        if (!isChair)
+        {
+            var isAssigned = await assignments.ExistsAsync(paperId, reviewerId, ct);
+            if (!isAssigned)
+            {
+                logger.LogWarning("Blind review access denied: Reviewer {ReviewerId} is not assigned to Paper {PaperId}.",
+                    reviewerId, paperId);
+                throw new ForbiddenAccessException("You are not assigned as a reviewer for this paper.");
+            }
+        }
+
+        return paper.ToBlindDto();
     }
 
+    /// <summary>
+    /// Alias cho <see cref="GetBlindPaperForReviewerAsync"/>.
+    /// </summary>
+    public Task<BlindPaperDto> GetBlindPaperViewAsync(
+        Guid paperId,
+        Guid reviewerId,
+        bool isChair = false,
+        CancellationToken ct = default) =>
+        GetBlindPaperForReviewerAsync(paperId, reviewerId, isChair, ct);
+
     /// <summary>Tác giả nộp bài báo khoa học mới vào hội nghị.</summary>
-    public Task<PaperDetailDto> SubmitPaperAsync(SubmitPaperCommand cmd, CancellationToken ct = default)
+    public async Task<PaperDetailDto> SubmitPaperAsync(SubmitPaperCommand cmd, CancellationToken ct = default)
     {
-        // TODO [Thành viên 3 (feature/m3-paper-submission)]:
-        // 1. Kiểm tra hội nghị tồn tại và còn hạn nộp bài (conf.IsSubmissionOpen(DateTime.UtcNow)).
-        // 2. Tạo thực thể Paper.Create(...) kèm AuthorAffiliation.
-        // 3. Gọi papers.Add(paper) và unitOfWork.SaveChangesAsync(ct) đúng 1 lần.
-        throw new NotImplementedException("TODO [M3 - Paper Submission]: Cài đặt PaperService.SubmitPaperAsync(...)");
+        ArgumentNullException.ThrowIfNull(cmd);
+
+        var conference = await conferences.GetByIdAsync(cmd.ConferenceId, ct);
+        if (conference is null)
+        {
+            throw new NotFoundException($"Conference with ID '{cmd.ConferenceId}' was not found.");
+        }
+
+        if (!conference.IsSubmissionOpen(DateTime.UtcNow))
+        {
+            throw new BusinessRuleException(
+                $"The submission deadline for conference '{conference.Acronym}' ({conference.SubmissionDeadlineUtc:O}) has passed.");
+        }
+
+        var paper = Paper.Create(
+            cmd.ConferenceId,
+            cmd.AuthorId,
+            cmd.AuthorName,
+            cmd.AuthorEmail,
+            cmd.AuthorAffiliation,
+            cmd.Title,
+            cmd.Abstract,
+            cmd.Keywords,
+            cmd.ManuscriptUrl);
+
+        papers.Add(paper);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        logger.LogInformation("Submitted Paper {PaperId} ('{Title}') to Conference {ConferenceId} by Author {AuthorId} ('{Affiliation}').",
+            paper.Id, paper.Title, paper.ConferenceId, paper.AuthorId, paper.AuthorAffiliation);
+
+        return paper.ToDetailDto();
     }
 
     /// <summary>Cập nhật bài báo khi còn ở trạng thái Submitted.</summary>
-    public Task<PaperDetailDto> UpdatePaperAsync(UpdatePaperCommand cmd, CancellationToken ct = default)
+    public async Task<PaperDetailDto> UpdatePaperAsync(UpdatePaperCommand cmd, CancellationToken ct = default)
     {
-        // TODO [Thành viên 3 (feature/m3-paper-submission)]:
-        // Kiểm tra tồn tại, kiểm tra quyền sở hữu (chống IDOR), gọi paper.UpdateManuscript(...) và lưu UnitOfWork.
-        throw new NotImplementedException("TODO [M3 - Paper Submission]: Cài đặt PaperService.UpdatePaperAsync(...)");
+        ArgumentNullException.ThrowIfNull(cmd);
+
+        var paper = await papers.GetByIdAsync(cmd.PaperId, ct);
+        if (paper is null)
+        {
+            throw new NotFoundException($"Paper with ID '{cmd.PaperId}' was not found.");
+        }
+
+        if (!cmd.IsChair && paper.AuthorId != cmd.RequestingUserId)
+        {
+            logger.LogWarning("IDOR blocked: User {UserId} attempted to update Paper {PaperId} owned by {AuthorId}.",
+                cmd.RequestingUserId, cmd.PaperId, paper.AuthorId);
+            throw new ForbiddenAccessException("You do not have permission to update another author's paper submission.");
+        }
+
+        paper.UpdateManuscript(cmd.Title, cmd.Abstract, cmd.Keywords, cmd.ManuscriptUrl);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        logger.LogInformation("Updated Paper {PaperId} manuscript by User {UserId}.", paper.Id, cmd.RequestingUserId);
+        return paper.ToDetailDto();
     }
 
     /// <summary>Xóa bài báo.</summary>
-    public Task DeletePaperAsync(Guid paperId, Guid requestingUserId, bool isChair, CancellationToken ct = default)
+    public async Task DeletePaperAsync(Guid paperId, Guid requestingUserId, bool isChair, CancellationToken ct = default)
     {
-        // TODO [Thành viên 3 (feature/m3-paper-submission)]:
-        // Kiểm tra tồn tại, kiểm tra quyền sở hữu, gọi papers.Remove(paper) và lưu UnitOfWork.
-        throw new NotImplementedException("TODO [M3 - Paper Submission]: Cài đặt PaperService.DeletePaperAsync(...)");
+        var paper = await papers.GetByIdAsync(paperId, ct);
+        if (paper is null)
+        {
+            throw new NotFoundException($"Paper with ID '{paperId}' was not found.");
+        }
+
+        if (!isChair && paper.AuthorId != requestingUserId)
+        {
+            logger.LogWarning("IDOR blocked: User {UserId} attempted to delete Paper {PaperId} owned by {AuthorId}.",
+                requestingUserId, paperId, paper.AuthorId);
+            throw new ForbiddenAccessException("You do not have permission to delete another author's paper submission.");
+        }
+
+        papers.Remove(paper);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        logger.LogInformation("Deleted Paper {PaperId} by User {UserId}.", paperId, requestingUserId);
     }
 }
