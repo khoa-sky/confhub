@@ -1,44 +1,47 @@
 # 🛡️ LUẬT BẮT BUỘC CHO AI AGENT (ALWAYS-ON WORKSPACE RULES — CONFHUB)
 
 > **Dự án:** `ConfHub` — Đề tài 19 (ĐT19): Hệ thống Nộp bài và Phản biện Kín Hội nghị Khoa học  
-> **Học phần:** Phát triển phần mềm hướng đối tượng (`IN4211`) — Giảng viên: ThS. Nguyễn Tuấn Kiệt  
+> **Tích hợp 3 môn (Phương án Vừa phải nhưng Đầy đủ):**  
+> - **PTPM Hướng đối tượng (`IN4211`)** — 4 thành viên (`OOP-1` → `OOP-4`)  
+> - **Lập trình Back End (`IN4533`)** — 3 thành viên (`BE-1` → `BE-3`)  
+> - **Lập trình Front End (`IN4529`)** — 4 thành viên (`FE-1` → `FE-4`)  
 > **Team Lead:** Đinh Lê Anh Khoa (`khoa-sky`)  
 
-Bất kỳ AI Agent nào (Antigravity, Cursor, GitHub Copilot, Claude Code) làm việc trong repository này **BẮT BUỘC** tuân thủ nghiêm ngặt các quy tắc dưới đây:
+Bất kỳ AI Agent nào làm việc trong repository này **BẮT BUỘC** tuân thủ nghiêm ngặt các quy tắc dưới đây:
 
 ---
 
 ## 1. Đọc Tài liệu & AI Skill trước khi Sửa Code
 Trước khi thực hiện bất kỳ thay đổi mã nguồn nào, AI Agent **PHẢI** đọc:
-1. `.agents/skills/clean-arch-dotnet10-confhub/SKILL.md` (Quy chuẩn Clean Architecture 4 lớp, SOLID, Design Patterns, ProblemDetails, Argon2id, HMAC Token, xUnit + Moq).
-2. `docs/03_PHAN_CONG_VA_QUY_TAC_GIT.md` (Kiểm tra thành viên hiện tại đang đứng ở nhánh `feature/*` nào và chỉ được phép sửa đúng danh sách file thuộc quyền sở hữu của thành viên đó).
-3. `docs/04_HIEN_TRANG_DU_AN.md` (Kiểm tra danh sách `// TODO` trong từng file khung).
+1. `.agents/skills/clean-arch-dotnet10-confhub/SKILL.md` (Quy chuẩn Clean Architecture 4 lớp, SOLID, 4 Design Patterns, ProblemDetails, Argon2id, HMAC Token, xUnit + Moq).
+2. `docs/PHUONG_AN_VUA_PHAI_DAY_DU.md` (Kiểm tra thành viên đang đứng ở nhánh `feature/*` nào và chỉ sửa đúng file thuộc quyền sở hữu).
+3. `docs/API_CONTRACT.md` (Hợp đồng Request/Response JSON & `ProblemDetails` giữa BE ↔ FE).
 
 ---
 
-## 2. Cấm Tuyệt Đối Thêm/Xóa File hoặc Sửa `.csproj` / `.sln` (Chiến lược `0% Conflict`)
-- Team Lead đã tạo sẵn **100% các file khung (Skeleton `.cs`)** cho cả 5 thành viên trong 5 project (`ConfHub.Domain`, `ConfHub.Application`, `ConfHub.Infrastructure`, `ConfHub.API`, `ConfHub.Tests`).
-- **CẤM** thành viên 2, 3, 4, 5 tự ý tạo file mới, xóa file, đổi tên file hoặc chỉnh sửa bất kỳ file `.csproj`, `ConfHub.sln`, `Program.cs`, `DependencyInjection.cs`, `ConfHubDbContext.cs` nào.
-- Mọi logic của thành viên chỉ được viết bên trong các khối `// TODO [Thành viên X ...]` tại các file đã được phân quyền trong Bảng File Ownership.
+## 2. Quy tắc `0% Conflict` (Strict File Ownership)
+- Chỉ sửa mã nguồn bên trong các file / khối `// TODO` thuộc quyền sở hữu của vai trò tương ứng.
+- **CẤM** tự ý sửa `ConfHub.sln`, `.csproj`, `Program.cs`, `DependencyInjection.cs` ngoài phạm vi phân công.
+- Với 2 file dùng chung (`EfRepositories.cs`, `DesignPatterns.cs`), chỉ sửa đúng class/vùng `// TODO` của mình, không format lại toàn file.
+
+| Nhóm | Vai trò | Nhánh làm việc (`git switch`) | Phạm vi sở hữu chính |
+| :--- | :--- | :--- | :--- |
+| **OOP (`IN4211`)** | **OOP-1 (Lead)** | `feature/oop1-domain-core` | `ConfHub.Domain/**`, `DbSeeder.cs`, `GlobalExceptionHandler.cs`, `ApiHealthAndArchitectureTests.cs` |
+| **OOP (`IN4211`)** | **OOP-2** | `feature/oop2-auth-paper` | `AuthService.cs`, `PaperService.cs`, `LoggingPaperRepository` (Decorator), `AuthController.cs`, `PapersController.cs`, `PaperSubmissionTests.cs` |
+| **OOP (`IN4211`)** | **OOP-3** | `feature/oop3-blind-assignment` | `ReviewAssignmentService.cs`, `NotificationServiceFactory` (Factory), `InvitationsController.cs`, `ReviewAssignmentAndTokenTests.cs` |
+| **OOP (`IN4211`)** | **OOP-4** | `feature/oop4-review-patterns` | `ReviewService.cs`, Observer & Strategy trong `DesignPatterns.cs`, `ReviewsAndReportsController.cs`, `BlindReviewAndReportTests.cs` |
+| **BE (`IN4533`)** | **BE-1** | `feature/be1-security-crypto` | `Argon2PasswordHasher.cs`, `JwtAndInvitationServices.cs` (JWT + HMAC), `UsersController.cs`, `/auth/me`, `/auth/logout`, Rate Limiting/CORS |
+| **BE (`IN4533`)** | **BE-2** | `feature/be2-db-dapper-redis` | `ConfHubDbContext.cs`, `Ef*Repository`, `DapperPaperReportQuery.cs`, Redis 7 Cache-aside (2 API) |
+| **BE (`IN4533`)** | **BE-3** | `feature/be3-infra-nginx-devops` | `infra/nginx/default.conf`, `infra/postman/`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml` |
+| **FE (`IN4529`)** | **FE-1 (Lead)** | `feature/fe1-core-auth` | `frontend/src/app/**`, `frontend/src/shared/**`, `frontend/src/features/auth/**`, `frontend/Dockerfile` |
+| **FE (`IN4529`)** | **FE-2** | `feature/fe2-conferences-papers` | `frontend/src/features/conferences/**`, `frontend/src/features/papers/**` |
+| **FE (`IN4529`)** | **FE-3** | `feature/fe3-chair-assignments` | `frontend/src/features/invitations/**` |
+| **FE (`IN4529`)** | **FE-4** | `feature/fe4-blind-review-reports` | `frontend/src/features/reviews/**`, `frontend/src/features/reports/**`, `frontend/e2e/**` |
 
 ---
 
-## 3. Ranh giới Sở hữu File của 5 Thành viên (`Strict File Ownership`)
-
-| Thành viên | Nhánh làm việc (`git switch`) | Các file ĐƯỢC PHÉP sửa |
-| :--- | :--- | :--- |
-| **1. Team Lead (Anh Khoa)** | `feature/m1-lead-core-devops` | Toàn bộ `ConfHub.Domain/**`, `ConfHubDbContext.cs`, `DbSeeder.cs`, `DependencyInjection.cs`, `GlobalExceptionHandler.cs`, `Program.cs`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`, `ApiHealthAndArchitectureTests.cs` |
-| **2. Thành viên 2** | `feature/m2-auth-security` | `ConfHub.Application/Services/AuthService.cs`<br>`ConfHub.Infrastructure/Security/Argon2PasswordHasher.cs`<br>`ConfHub.Infrastructure/Security/JwtAndInvitationServices.cs` *(phần `JwtTokenService` & `IdentityUserAccountService`)*<br>`ConfHub.API/Controllers/AuthController.cs`<br>`ConfHub.Tests/UnitTests/AuthAndArgon2Tests.cs` |
-| **3. Thành viên 3** | `feature/m3-paper-submission` | `ConfHub.Application/Services/PaperService.cs`<br>`ConfHub.Infrastructure/Repositories/EfRepositories.cs` *(phần `EfConferenceRepository`, `EfPaperRepository`, `LoggingPaperRepository`)*<br>`ConfHub.API/Controllers/PapersController.cs`<br>`ConfHub.Tests/UnitTests/PaperSubmissionTests.cs` |
-| **4. Thành viên 4** | `feature/m4-blind-assignment-invitation` | `ConfHub.Application/Services/ReviewAssignmentService.cs`<br>`ConfHub.Application/Patterns/DesignPatterns.cs` *(phần `NotificationServiceFactory`)*<br>`ConfHub.Infrastructure/Security/JwtAndInvitationServices.cs` *(phần `HmacInvitationTokenService`)*<br>`ConfHub.API/Controllers/InvitationsController.cs`<br>`ConfHub.Tests/UnitTests/ReviewAssignmentAndTokenTests.cs` |
-| **5. Thành viên 5** | `feature/m5-review-report-dapper` | `ConfHub.Application/Services/ReviewService.cs`<br>`ConfHub.Application/Patterns/DesignPatterns.cs` *(phần `CsvReportExportStrategy`, `JsonReportExportStrategy`, `AuditLogReviewObserver`, `AuthorDecisionEmailObserver`)*<br>`ConfHub.Infrastructure/Queries/DapperPaperReportQuery.cs`<br>`ConfHub.API/Controllers/ReviewsAndReportsController.cs`<br>`ConfHub.Tests/UnitTests/BlindReviewAndReportTests.cs` |
-
----
-
-## 4. Quy chuẩn Đặt tên & Kỹ thuật Bắt buộc của Môn `IN4211`
-1. **100% Tên tiếng Anh:** Tên lớp, phương thức, biến, bảng, cột CSDL và ca kiểm thử phải viết bằng tiếng Anh (`PascalCase` cho class/method/property, `camelCase` cho biến cục bộ). Không dùng tiếng Việt không dấu (như `NopBai()`).
-2. **Giữ đúng Dependency Rule của Clean Architecture:**
-   - `ConfHub.Domain` không tham chiếu bất kỳ project hay gói NuGet ngoài nào.
-   - Controller mỏng: không `try/catch` nuốt lỗi trong Controller, để `GlobalExceptionHandler` trả về chuẩn **RFC 9457 `ProblemDetails` (`application/problem+json`)**.
-3. **Commit theo Conventional Commits bằng tiếng Anh:**
-   - Ví dụ: `feat(auth): implement Argon2id password hasher`, `feat(invitation): add one-time HMAC token verification`, `test(assignment): add conflict-of-interest unit tests`.
+## 3. Quy chuẩn Kỹ thuật & Git Bắt buộc
+1. **100% Tên tiếng Anh:** Tên lớp, phương thức, biến, bảng, cột CSDL và ca kiểm thử viết bằng tiếng Anh (`PascalCase` / `camelCase`).
+2. **Giữ đúng Dependency Rule:** `ConfHub.Domain` không tham chiếu thư viện ngoài; Controller mỏng, lỗi chuẩn **RFC 9457 `ProblemDetails`**.
+3. **Commit theo Conventional Commits (tiếng Anh):** VD `feat(auth): implement Argon2id hasher`, `feat(ui): build blind review page`, `test(assignment): add COI unit tests`.
+4. **Không commit bí mật:** Không bao giờ commit `.env`, JWT/HMAC secret thật, `node_modules/`, `bin/`, `obj/`.
