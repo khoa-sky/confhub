@@ -274,4 +274,19 @@ public sealed class PaperSubmissionTests
         await uow.SaveChangesAsync();
         Assert.Null(await decorator.GetByIdAsync(paper.Id));
     }
+    [Fact]
+    public async Task SearchPapers_WhenAuthorRequestsList_ReturnsOnlyOwnedPapers()
+    {
+        // Arrange
+        var authorId = Guid.NewGuid();
+        var paper = Paper.Create(Guid.NewGuid(), authorId, "Owner", "owner@example.test", "University",
+            "Private submission", "Abstract", "privacy", "https://example.test/paper.pdf");
+        _papers.Setup(x => x.GetByAuthorIdAsync(authorId, It.IsAny<CancellationToken>())).ReturnsAsync(new[] { paper });
+        // Act
+        var result = await CreateService().SearchPapersAsync(new GetPapersQuery(null, null, null, AuthorId: authorId));
+        // Assert
+        Assert.Single(result.Items);
+        Assert.All(result.Items, item => Assert.Equal(authorId, item.AuthorId));
+        _papers.Verify(x => x.SearchAsync(It.IsAny<Guid?>(), It.IsAny<PaperStatus?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

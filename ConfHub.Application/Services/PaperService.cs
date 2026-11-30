@@ -42,7 +42,8 @@ public record GetPapersQuery(
     PaperStatus? Status,
     string? Search,
     int Page = 1,
-    int PageSize = 10);
+    int PageSize = 10,
+    Guid? AuthorId = null);
 
 /// <summary>
 /// [THÀNH VIÊN 3 - PAPER SUBMISSION] Dịch vụ quản lý Hội nghị, Nộp bài báo, Phân trang,
@@ -88,6 +89,18 @@ public sealed class PaperService(
         ArgumentNullException.ThrowIfNull(query);
 
         var pageRequest = PageRequest.Of(query.Page, query.PageSize);
+        if (query.AuthorId.HasValue)
+        {
+            var owned = await papers.GetByAuthorIdAsync(query.AuthorId.Value, ct);
+            var filtered = owned.Where(p => !query.ConferenceId.HasValue || p.ConferenceId == query.ConferenceId.Value)
+                .Where(p => !query.Status.HasValue || p.Status == query.Status.Value)
+                .Where(p => string.IsNullOrWhiteSpace(query.Search) || p.Title.Contains(query.Search, StringComparison.OrdinalIgnoreCase)
+                    || p.Abstract.Contains(query.Search, StringComparison.OrdinalIgnoreCase)
+                    || p.Keywords.Contains(query.Search, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(p => p.SubmittedAtUtc).ToList();
+            return new PagedResult<PaperDetailDto>(filtered.Skip(pageRequest.Skip).Take(pageRequest.PageSize)
+                .Select(p => p.ToDetailDto()).ToList(), filtered.Count, pageRequest.Page, pageRequest.PageSize);
+        }
         var (items, totalCount) = await papers.SearchAsync(
             query.ConferenceId,
             query.Status,

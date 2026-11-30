@@ -114,7 +114,7 @@ public sealed class PapersController(PaperService paperService) : ControllerBase
     /// Searches and paginates submitted papers using IQueryable filter -> order -> skip/take.
     /// </summary>
     [HttpGet]
-    [Authorize]
+    [Authorize(Roles = $"{Roles.Author},{Roles.Chair}")]
     [ProducesResponseType(typeof(PagedResult<PaperDetailDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<PaperDetailDto>>> GetAll(
         [FromQuery] Guid? conferenceId,
@@ -124,7 +124,7 @@ public sealed class PapersController(PaperService paperService) : ControllerBase
         [FromQuery] int pageSize = 10,
         CancellationToken ct = default) =>
         Ok(await paperService.SearchPapersAsync(
-            new GetPapersQuery(conferenceId, status, search, page, pageSize),
+            new GetPapersQuery(conferenceId, status, search, page, pageSize, User.IsInRole(Roles.Chair) ? null : GetCurrentUserId()),
             ct));
 
     /// <summary>
