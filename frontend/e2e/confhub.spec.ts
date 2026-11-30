@@ -45,7 +45,6 @@ test('author submission, assignment rules, one-time invitation, blind reviews an
   expect(maximum.status()).toBe(409);
   for (const [index, reviewer] of [reviewerOne, reviewerTwo].entries()) {
     const context = await browser.newContext();
-    await context.addInitScript(session => localStorage.setItem('confhub-session', JSON.stringify({ state: { user: session.user, accessToken: session.accessToken, refreshToken: session.refreshToken }, version: 0 })), reviewer);
     const reviewerPage = await context.newPage();
     const invitationPath = `${baseUrl}/invitations/respond?token=${encodeURIComponent(invitations[index].oneTimeInvitationToken)}`;
     await reviewerPage.goto(invitationPath);
@@ -57,6 +56,7 @@ test('author submission, assignment rules, one-time invitation, blind reviews an
     await reviewerPage.goto(invitationPath);
     await reviewerPage.getByRole('button', { name: 'Accept', exact: true }).click();
     await expect(reviewerPage.getByRole('alert')).toContainText('409 Conflict');
+    await context.addInitScript(session => localStorage.setItem('confhub-session', JSON.stringify({ state: { user: session.user, accessToken: session.accessToken, refreshToken: session.refreshToken }, version: 0 })), reviewer);
     await reviewerPage.goto(`${baseUrl}/reviewer/assignments`);
     const assignment = reviewerPage.getByRole('listitem').filter({ hasText: title });
     await assignment.getByRole('link', { name: 'Review manuscript' }).click();
@@ -66,7 +66,7 @@ test('author submission, assignment rules, one-time invitation, blind reviews an
     await expect(content).not.toContainText(author.user.email);
     await expect(content).not.toContainText(author.user.displayName);
     await expect(content).not.toContainText(author.user.affiliation);
-    await reviewerPage.getByLabel('Score', { exact: true }).selectOption(index === 0 ? '4' : '5');
+    await reviewerPage.getByRole('combobox', { name: 'Score', exact: true }).selectOption(index === 0 ? '4' : '5');
     await reviewerPage.getByLabel('Comments for author', { exact: true }).fill('Clear methodology and reproducible scientific findings.');
     await reviewerPage.getByLabel('Confidential comments for chair', { exact: true }).fill('Confidential assessment for the chair only.');
     await reviewerPage.getByRole('button', { name: 'Submit review', exact: true }).click();
