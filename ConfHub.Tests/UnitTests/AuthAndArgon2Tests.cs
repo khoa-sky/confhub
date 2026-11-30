@@ -1,3 +1,7 @@
+using ConfHub.Application.DTOs;
+using ConfHub.Application.Services;
+using ConfHub.Domain.Entities;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -81,7 +85,9 @@ public sealed class AuthAndArgon2Tests
         var service = new HmacInvitationTokenService(config);
         var (rawToken, _, _) = service.GenerateToken(Guid.NewGuid(), Guid.NewGuid());
         var parts = rawToken.Split('.');
-        var tamperedSig = parts[1][..^1] + (parts[1][^1] == 'A' ? 'B' : 'A');
+        var signatureBytes = Convert.FromBase64String(parts[1].Replace('-', '+').Replace('_', '/') + new string('=', (4 - parts[1].Length % 4) % 4));
+        signatureBytes[0] ^= 1;
+        var tamperedSig = Convert.ToBase64String(signatureBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var tamperedToken = $"{parts[0]}.{tamperedSig}";
 
         // Act
@@ -133,8 +139,63 @@ public sealed class AuthAndArgon2Tests
             })
             .Build();
 
-    // TODO [Thành viên 2 (feature/m2-auth-security)]:
-    // Viết thêm các Unit Test cho AuthService theo mẫu Arrange - Act - Assert:
-    // 3. Login_WithInvalidPassword_ThrowsUnauthorizedAccessException()
-    // 4. Refresh_WhenTokenAlreadyRevoked_RevokesAllUserTokensAndThrowsUnauthorized()
+    private AuthService CreateAuthService() => new(
+        _userAccounts.Object, _passwordHasher.Object, _jwtTokens.Object,
+        _refreshTokens.Object, _unitOfWork.Object, NullLogger<AuthService>.Instance);
+
+    private static UserAccountDto CreateUser() => new(Guid.NewGuid(), "author@example.test",
+        "Test Author", "Test University", ["Author"], []);
+
+    [Fact]
+    public async Task Login_WhenPasswordInvalid_ThrowsUnauthorizedWithoutSavingTokens()
+    {
+        // Arrange
+        var user = CreateUser();
+        _userAccounts.Setup(x => x.FindByEmailWithHashAsync(user.Email, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((user, "stored-hash"));
+        _passwordHasher.Setup(x => x.Verify("wrong", "stored-hash")).Returns(false);
+        // Act
+        var action = () => CreateAuthService().LoginAsync(new LoginCommand(user.Email, "wrong"));
+        // Assert
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(action);
+        _refreshTokens.Verify(x => x.Add(It.IsAny<RefreshTokenRecord>()), Times.Never);
+        _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Refresh_WhenTokenAlreadyRevoked_RevokesAllSessionsAndRejectsReuse()
+    {
+        // Arrange
+        var token = RefreshTokenRecord.Create(Guid.NewGuid(), "hash", DateTime.UtcNow.AddDays(1));
+        token.Revoke(DateTime.UtcNow);
+        _jwtTokens.Setup(x => x.HashRefreshToken("old-token")).Returns("hash");
+        _refreshTokens.Setup(x => x.FindByHashAsync("hash", It.IsAny<CancellationToken>())).ReturnsAsync(token);
+        // Act
+        var action = () => CreateAuthService().RefreshAsync(new RefreshTokenCommand("old-token"));
+        // Assert
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(action);
+        _refreshTokens.Verify(x => x.RevokeAllForUserAsync(token.UserId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _refreshTokens.Verify(x => x.Add(It.IsAny<RefreshTokenRecord>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Refresh_WhenTokenValid_RevokesOldTokenAndStoresReplacement()
+    {
+        // Arrange
+        var user = CreateUser();
+        var token = RefreshTokenRecord.Create(user.Id, "old-hash", DateTime.UtcNow.AddDays(1));
+        _jwtTokens.Setup(x => x.HashRefreshToken("old-token")).Returns("old-hash");
+        _refreshTokens.Setup(x => x.FindByHashAsync("old-hash", It.IsAny<CancellationToken>())).ReturnsAsync(token);
+        _userAccounts.Setup(x => x.FindByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _jwtTokens.Setup(x => x.GenerateAccessToken(user)).Returns(("access", 3600));
+        _jwtTokens.Setup(x => x.GenerateRefreshToken()).Returns(("replacement", "new-hash", DateTime.UtcNow.AddDays(7)));
+        // Act
+        var result = await CreateAuthService().RefreshAsync(new RefreshTokenCommand("old-token"));
+        // Assert
+        Assert.True(token.IsRevoked);
+        Assert.Equal("replacement", result.RefreshToken);
+        _refreshTokens.Verify(x => x.Add(It.Is<RefreshTokenRecord>(t => t.TokenHash == "new-hash" && t.UserId == user.Id)), Times.Once);
+        _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
 }
