@@ -121,17 +121,15 @@ jobs:
         continue-on-error: false
 
       - name: Upload Newman results artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: newman-results
           path: newman-results.json
 
       - name: Cleanup Docker services
-        if: always()
-        run: |
-          if [ "${DOCKER_AVAILABLE:-false}" = "true" ]; then
-            docker compose down -v || true
-          fi
+        if: always() && steps.docker-check.outputs.docker_available == 'true'
+        run: docker compose down -v
 
       - name: Fail test when Docker daemon unavailable
         if: steps.docker-check.outputs.docker_available == 'false'
