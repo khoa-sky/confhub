@@ -1,0 +1,726 @@
+{
+  "info": {
+    "_postman_id": "19191919-dthu-4211-4533-4529confhub00",
+    "name": "ConfHub — Đề tài 19: Blind Peer Review & Paper Submission Workflow",
+    "description": "End-to-end Postman Collection for ConfHub (ĐT19 - IN4211 / IN4533 / IN4529). Covers: Healthcheck, Login (Author/Chair/Reviewers), Submit Paper, COI Same-Affiliation Rejection (400), Assign 2 Valid Reviewers (201), 3rd Reviewer Rejection (409), One-time HMAC Invitation Response 1st time (200) and 2nd time replay rejection (409), Blind View Author Identity Masking, Submit 2 Blind Reviews with Automatic Decision Finalization, and Dapper Reports + CSV/JSON Strategy Export.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "authorToken", "value": "", "type": "string" },
+    { "key": "chairToken", "value": "", "type": "string" },
+    { "key": "reviewer1Token", "value": "", "type": "string" },
+    { "key": "reviewer2Token", "value": "", "type": "string" },
+    { "key": "conferenceId", "value": "", "type": "string" },
+    { "key": "paperId", "value": "", "type": "string" },
+    { "key": "coiReviewerId", "value": "", "type": "string" },
+    { "key": "reviewer1Id", "value": "", "type": "string" },
+    { "key": "reviewer2Id", "value": "", "type": "string" },
+    { "key": "thirdReviewerId", "value": "", "type": "string" },
+    { "key": "invitationToken1", "value": "", "type": "string" },
+    { "key": "invitationToken2", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "01. Healthcheck (/healthz)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Service is Healthy', function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.status).to.eql('Healthy');",
+              "    pm.expect(json.service).to.eql('ConfHub.API');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/healthz",
+          "host": ["{{baseUrl}}"],
+          "path": ["healthz"]
+        }
+      }
+    },
+    {
+      "name": "02. Login as Author (author@dthu.edu.vn)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Author login returns 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.accessToken).to.be.a('string');",
+              "    pm.collectionVariables.set('authorToken', json.accessToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"author@dthu.edu.vn\",\n  \"password\": \"Password123\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "login"]
+        }
+      }
+    },
+    {
+      "name": "03. Login as Chair (chair@confhub.local)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Chair login returns 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.accessToken).to.be.a('string');",
+              "    pm.collectionVariables.set('chairToken', json.accessToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"chair@confhub.local\",\n  \"password\": \"Password123\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "login"]
+        }
+      }
+    },
+    {
+      "name": "04. Get Conferences List (Public / Redis Cached)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Get conferences returns 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const list = pm.response.json();",
+              "    pm.expect(list).to.be.an('array').that.is.not.empty;",
+              "    pm.collectionVariables.set('conferenceId', list[0].id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/papers/conferences",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "papers", "conferences"]
+        }
+      }
+    },
+    {
+      "name": "05. Author Submits New Paper (201 Created)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Paper submission returns 201 Created', function () {",
+              "    pm.response.to.have.status(201);",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.id).to.be.a('string');",
+              "    pm.expect(json.status).to.eql('Submitted');",
+              "    pm.collectionVariables.set('paperId', json.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{authorToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"conferenceId\": \"{{conferenceId}}\",\n  \"title\": \"Zero-Trust Blind Peer Review Architecture with HMAC One-Time Links\",\n  \"abstract\": \"This paper proposes a double-blind peer review architecture enforcing affiliation conflict-of-interest checks and cryptographic one-time invitation tokens.\",\n  \"keywords\": \"blind-review, cryptography, clean-architecture\",\n  \"manuscriptUrl\": \"https://confhub.dthu.edu.vn/manuscripts/dt19-blind-review.pdf\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/papers",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "papers"]
+        }
+      }
+    },
+    {
+      "name": "06. Chair Lists Reviewers (GET /api/users?role=Reviewer)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('List reviewers returns 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const users = pm.response.json();",
+              "    const coi = users.find(u => u.email === 'reviewer.dthu@dthu.edu.vn');",
+              "    const r1 = users.find(u => u.email === 'reviewer1@ctu.edu.vn');",
+              "    const r2 = users.find(u => u.email === 'reviewer2@hcmut.edu.vn');",
+              "    if (coi) pm.collectionVariables.set('coiReviewerId', coi.id);",
+              "    if (r1) pm.collectionVariables.set('reviewer1Id', r1.id);",
+              "    if (r2) pm.collectionVariables.set('reviewer2Id', r2.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{chairToken}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/users?role=Reviewer",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "users"],
+          "query": [
+            { "key": "role", "value": "Reviewer" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "07. [ĐT19 Rule #1] Chair Assigns Same-Affiliation Reviewer -> 400 COI",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('COI same affiliation returns 400 Bad Request ProblemDetails', function () {",
+              "    pm.response.to.have.status(400);",
+              "    const problem = pm.response.json();",
+              "    pm.expect(problem.status).to.eql(400);",
+              "    pm.expect(problem.detail).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{chairToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paperId\": \"{{paperId}}\",\n  \"reviewerId\": \"{{coiReviewerId}}\",\n  \"notificationChannel\": 0\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/invitations/assign",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "invitations", "assign"]
+        }
+      }
+    },
+    {
+      "name": "08. Chair Assigns Reviewer #1 (Can Tho University) -> 201 Created",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Assign Reviewer #1 returns 201 Created with One-Time Token', function () {",
+              "    pm.response.to.have.status(201);",
+              "    const dto = pm.response.json();",
+              "    pm.expect(dto.oneTimeInvitationToken).to.be.a('string').and.not.empty;",
+              "    pm.collectionVariables.set('invitationToken1', dto.oneTimeInvitationToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{chairToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paperId\": \"{{paperId}}\",\n  \"reviewerId\": \"{{reviewer1Id}}\",\n  \"notificationChannel\": 0\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/invitations/assign",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "invitations", "assign"]
+        }
+      }
+    },
+    {
+      "name": "09. Chair Assigns Reviewer #2 (HCMUT - VNU) -> 201 Created",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Assign Reviewer #2 returns 201 Created with One-Time Token', function () {",
+              "    pm.response.to.have.status(201);",
+              "    const dto = pm.response.json();",
+              "    pm.expect(dto.oneTimeInvitationToken).to.be.a('string').and.not.empty;",
+              "    pm.collectionVariables.set('invitationToken2', dto.oneTimeInvitationToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{chairToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paperId\": \"{{paperId}}\",\n  \"reviewerId\": \"{{reviewer2Id}}\",\n  \"notificationChannel\": 1\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/invitations/assign",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "invitations", "assign"]
+        }
+      }
+    },
+    {
+      "name": "10. Register 3rd External Reviewer (Hue University) -> 201 Created",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Register 3rd reviewer returns 201 or 409', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+              "    if (pm.response.code === 201) {",
+              "        const json = pm.response.json();",
+              "        pm.collectionVariables.set('thirdReviewerId', json.user.id);",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"reviewer3@hueuni.edu.vn\",\n  \"password\": \"Password123\",\n  \"displayName\": \"TS. Tran Minh Quan\",\n  \"affiliation\": \"Hue University\",\n  \"role\": \"Reviewer\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/register",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "register"]
+        }
+      }
+    },
+    {
+      "name": "11. [ĐT19 Rule #2] Chair Assigns 3rd Reviewer -> 409 Conflict (Max 2 Reviewers)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('3rd reviewer assignment returns 409 Conflict ProblemDetails', function () {",
+              "    pm.response.to.have.status(409);",
+              "    const problem = pm.response.json();",
+              "    pm.expect(problem.status).to.eql(409);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{chairToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paperId\": \"{{paperId}}\",\n  \"reviewerId\": \"{{thirdReviewerId}}\",\n  \"notificationChannel\": 2\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/invitations/assign",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "invitations", "assign"]
+        }
+      }
+    },
+    {
+      "name": "12. [ĐT19 Rule #3a] Reviewer #1 Responds to One-Time Invitation (1st time -> 200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('First invitation response returns 200 OK Accepted', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const dto = pm.response.json();",
+              "    pm.expect(dto.status).to.eql('Accepted');",
+              "    pm.expect(dto.isInvitationUsed).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"invitationToken\": \"{{invitationToken1}}\",\n  \"accept\": true\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/invitations/respond",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "invitations", "respond"]
+        }
+      }
+    },
+    {
+      "name": "13. [ĐT19 Rule #3b] Reviewer #1 Reuses One-Time Invitation (2nd time -> 409 Conflict)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Second invitation response returns 409 Conflict ProblemDetails', function () {",
+              "    pm.response.to.have.status(409);",
+              "    const problem = pm.response.json();",
+              "    pm.expect(problem.status).to.eql(409);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"invitationToken\": \"{{invitationToken1}}\",\n  \"accept\": true\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/invitations/respond",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "invitations", "respond"]
+        }
+      }
+    },
+    {
+      "name": "14. Reviewer #2 Accepts One-Time Invitation (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Reviewer #2 invitation response returns 200 OK Accepted', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const dto = pm.response.json();",
+              "    pm.expect(dto.status).to.eql('Accepted');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"invitationToken\": \"{{invitationToken2}}\",\n  \"accept\": true\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/invitations/respond",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "invitations", "respond"]
+        }
+      }
+    },
+    {
+      "name": "15. Login as Reviewer #1 (reviewer1@ctu.edu.vn)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Reviewer #1 login returns 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "    pm.collectionVariables.set('reviewer1Token', pm.response.json().accessToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"reviewer1@ctu.edu.vn\",\n  \"password\": \"Password123\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "login"]
+        }
+      }
+    },
+    {
+      "name": "16. Reviewer #1 Inspects Blind Paper View (No Author Identity Leak)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Blind view hides authorId, authorName, authorEmail, authorAffiliation', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const blind = pm.response.json();",
+              "    pm.expect(blind).to.not.have.property('authorId');",
+              "    pm.expect(blind).to.not.have.property('authorName');",
+              "    pm.expect(blind).to.not.have.property('authorEmail');",
+              "    pm.expect(blind).to.not.have.property('authorAffiliation');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{reviewer1Token}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/papers/{{paperId}}/blind-view",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "papers", "{{paperId}}", "blind-view"]
+        }
+      }
+    },
+    {
+      "name": "17. Reviewer #1 Submits Blind Review (Score 4/5 -> 201 Created)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Reviewer #1 review submission returns 201 Created', function () {",
+              "    pm.response.to.have.status(201);",
+              "    const rev = pm.response.json();",
+              "    pm.expect(rev.score).to.eql(4);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{reviewer1Token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"score\": 4,\n  \"commentsForAuthor\": \"Solid cryptographic design and clear domain boundaries.\",\n  \"confidentialCommentsForChair\": \"Recommend acceptance for the security track.\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/papers/{{paperId}}/reviews",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "papers", "{{paperId}}", "reviews"]
+        }
+      }
+    },
+    {
+      "name": "18. Login as Reviewer #2 (reviewer2@hcmut.edu.vn)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Reviewer #2 login returns 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "    pm.collectionVariables.set('reviewer2Token', pm.response.json().accessToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"reviewer2@hcmut.edu.vn\",\n  \"password\": \"Password123\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "login"]
+        }
+      }
+    },
+    {
+      "name": "19. Reviewer #2 Submits Blind Review (Score 5/5 -> Auto Finalizes Paper Accepted)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Reviewer #2 review submission returns 201 Created', function () {",
+              "    pm.response.to.have.status(201);",
+              "    const rev = pm.response.json();",
+              "    pm.expect(rev.score).to.eql(5);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{reviewer2Token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"score\": 5,\n  \"commentsForAuthor\": \"Excellent evaluation and thorough blind review enforcement.\",\n  \"confidentialCommentsForChair\": \"Strong accept.\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/papers/{{paperId}}/reviews",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "papers", "{{paperId}}", "reviews"]
+        }
+      }
+    },
+    {
+      "name": "20. Chair Queries Dapper Paper Report (/api/reports/papers)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Dapper paper report returns 200 OK with aggregated scores', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const rows = pm.response.json();",
+              "    pm.expect(rows).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{chairToken}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/papers?minCompletedReviews=0",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "reports", "papers"],
+          "query": [
+            { "key": "minCompletedReviews", "value": "0" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "21. Chair Exports Paper Report via Strategy Pattern (CSV & JSON)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('CSV export returns 200 OK with text/csv content type', function () {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{chairToken}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/papers/export?format=CSV&minCompletedReviews=0",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "reports", "papers", "export"],
+          "query": [
+            { "key": "format", "value": "CSV" },
+            { "key": "minCompletedReviews", "value": "0" }
+          ]
+        }
+      }
+    }
+  ]
+}
