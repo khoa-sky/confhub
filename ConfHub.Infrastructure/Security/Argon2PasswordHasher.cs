@@ -1,5 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
 using ConfHub.Application.Interfaces;
 using ConfHub.Infrastructure.Data;
+using Konscious.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 
 namespace ConfHub.Infrastructure.Security;
@@ -10,24 +13,69 @@ namespace ConfHub.Infrastructure.Security;
 /// </summary>
 public sealed class Argon2PasswordHasher : IArgon2PasswordHasher
 {
+    private const int SaltSize = 16;
+    private const int HashSize = 32;
+    private const int MemorySizeKb = 65536; // 64 MB
+    private const int Iterations = 4;
+    private const int DegreeOfParallelism = 2;
+
     /// <inheritdoc />
     public string Hash(string password)
     {
-        // TODO [Thành viên 2 (feature/m2-auth-security)]:
-        // 1. Sinh salt ngẫu nhiên 16 byte bằng RandomNumberGenerator.GetBytes(16).
-        // 2. Dùng lớp Argon2id (gói Konscious.Security.Cryptography.Argon2) với MemorySize = 65536, Iterations = 4, DegreeOfParallelism = 2.
-        // 3. Trả về chuỗi định dạng $"{Convert.ToBase64String(salt)}:{Convert.ToBase64String(hash)}".
-        throw new NotImplementedException("TODO [M2 - Auth & Security]: Cài đặt Argon2PasswordHasher.Hash(...)");
+        ArgumentException.ThrowIfNullOrEmpty(password);
+
+        var salt = RandomNumberGenerator.GetBytes(SaltSize);
+        var hash = ComputeArgon2id(password, salt);
+
+        return $"{Convert.ToBase64String(salt)}:{Convert.ToBase64String(hash)}";
     }
 
     /// <inheritdoc />
     public bool Verify(string password, string storedHash)
     {
-        // TODO [Thành viên 2 (feature/m2-auth-security)]:
-        // 1. Tách salt và hash từ chuỗi storedHash.Split(':').
-        // 2. Băm lại password với cùng salt.
-        // 3. So sánh bằng CryptographicOperations.FixedTimeEquals(actual, expected).
-        throw new NotImplementedException("TODO [M2 - Auth & Security]: Cài đặt Argon2PasswordHasher.Verify(...)");
+        if (string.IsNullOrEmpty(password) || string.IsNullOrWhiteSpace(storedHash))
+        {
+            return false;
+        }
+
+        var parts = storedHash.Split(':');
+        if (parts.Length != 2)
+        {
+            return false;
+        }
+
+        byte[] salt;
+        byte[] expectedHash;
+        try
+        {
+            salt = Convert.FromBase64String(parts[0]);
+            expectedHash = Convert.FromBase64String(parts[1]);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        if (salt.Length != SaltSize || expectedHash.Length == 0)
+        {
+            return false;
+        }
+
+        var actualHash = ComputeArgon2id(password, salt, expectedHash.Length);
+        return CryptographicOperations.FixedTimeEquals(actualHash, expectedHash);
+    }
+
+    private static byte[] ComputeArgon2id(string password, byte[] salt, int outputLength = HashSize)
+    {
+        using var argon2 = new Argon2id(Encoding.UTF8.GetBytes(password))
+        {
+            Salt = salt,
+            MemorySize = MemorySizeKb,
+            Iterations = Iterations,
+            DegreeOfParallelism = DegreeOfParallelism
+        };
+
+        return argon2.GetBytes(outputLength);
     }
 }
 
