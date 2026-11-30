@@ -182,26 +182,23 @@ public static class DbSeeder
             SecurityStamp = Guid.NewGuid().ToString("N")
         };
 
-        try
+        var result = await userManager.CreateAsync(user, DefaultDemoPassword);
+        if (!result.Succeeded)
         {
-            var result = await userManager.CreateAsync(user, DefaultDemoPassword);
-            if (!result.Succeeded)
-            {
-                db.Users.Add(user);
-                await db.SaveChangesAsync(ct);
-            }
-        }
-        catch (NotImplementedException)
-        {
-            // Fallback when Argon2PasswordHasher is not yet implemented on an isolated branch
-            user.PasswordHash = $"SEED_PLACEHOLDER_HASH:{DefaultDemoPassword}";
-            db.Users.Add(user);
-            await db.SaveChangesAsync(ct);
+            var errors = string.Join("; ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
+            throw new InvalidOperationException(
+                $"Failed to create seed user '{email}'. {errors}");
         }
 
         if (!await userManager.IsInRoleAsync(user, role))
         {
-            await userManager.AddToRoleAsync(user, role);
+            var roleResult = await userManager.AddToRoleAsync(user, role);
+            if (!roleResult.Succeeded)
+            {
+                var errors = string.Join("; ", roleResult.Errors.Select(e => $"{e.Code}: {e.Description}"));
+                throw new InvalidOperationException(
+                    $"Failed to add seed user '{email}' to role '{role}'. {errors}");
+            }
         }
 
         if (hasAssignPermissionClaim)
