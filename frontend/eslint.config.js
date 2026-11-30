@@ -16,6 +16,6 @@ export default [
     },
   },
   {
-    ignores: ['node_modules/', 'dist/', 'e2e/'],
+    ignores: ['node_modules/', 'dist/'],
   },
 ];
