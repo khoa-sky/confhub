@@ -70,7 +70,7 @@ public sealed class NotificationServiceFactory(
         NotificationChannel.Email => emailService,
         NotificationChannel.Console => consoleService,
         NotificationChannel.Slack => slackService,
-        _ => throw new ArgumentOutOfRangeException(nameof(channel), $"Kênh thông báo '{channel}' chưa được hỗ trợ.")
+        _ => throw new ArgumentOutOfRangeException(nameof(channel), $"Notification channel '{channel}' is not supported.")
     };
 }
 
