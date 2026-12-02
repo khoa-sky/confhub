@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { httpClient } from "../../shared/api/httpClient";
+import { httpClient, normalizeApiError } from "../../shared/api/httpClient";
 
 export interface UserAccount {
   id: string;
@@ -45,6 +45,7 @@ export const useAuthStore = create<AuthState>()(persist((set, get) => ({
   },
   logout: async () => {
     try { await httpClient.post("/auth/logout", { refreshToken: get().refreshToken }); }
+    catch (error) { if (normalizeApiError(error).status !== 404) throw error; }
     finally { get().clearSession(); }
   },
   restoreSession: async () => {
@@ -52,7 +53,10 @@ export const useAuthStore = create<AuthState>()(persist((set, get) => ({
     try {
       const { data } = await httpClient.get<UserAccount>("/auth/me");
       set({ user: data });
-    } catch { get().clearSession(); }
+    } catch (error) {
+      const { status } = normalizeApiError(error);
+      if (status !== 404 && status !== 0) get().clearSession();
+    }
   },
 }), {
   name: "confhub-session",
