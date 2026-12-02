@@ -1,7 +1,7 @@
 services:
   nginx:
     image: nginx:1.27-alpine
-    container_name: confhub-nginx
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-nginx
     ports:
       - "8080:80"
     volumes:
@@ -21,7 +21,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: confhub-frontend
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-frontend
     expose:
       - "80"
     healthcheck:
@@ -34,7 +34,7 @@ services:
     build:
       context: .
       dockerfile: ConfHub.API/Dockerfile
-    container_name: confhub-api
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-api
     expose:
       - "8080"
     environment:
@@ -59,7 +59,7 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: confhub-postgres
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-postgres
     environment:
       POSTGRES_DB: confhub
       POSTGRES_USER: postgres
@@ -76,7 +76,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: confhub-redis
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-redis
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:

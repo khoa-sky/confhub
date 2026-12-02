@@ -28,7 +28,25 @@ jobs:
           dotnet test ConfHub.sln --no-build -c Release
           --collect:"XPlat Code Coverage" --results-directory ./coverage
 
+      - name: Enforce at least 55 percent line coverage
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path('coverage').rglob('coverage.cobertura.xml'))
+          if not reports:
+              raise SystemExit('No Cobertura coverage reports found')
+          roots = [ET.parse(report).getroot() for report in reports]
+          valid = sum(int(root.attrib['lines-valid']) for root in roots)
+          covered = sum(int(root.attrib['lines-covered']) for root in roots)
+          rate = covered / valid if valid else 0
+          print(f'Line coverage: {covered}/{valid} ({rate:.2%}); required: 55%')
+          if rate < 0.55:
+              raise SystemExit('Line coverage is below 55%')
+          PY
+
       - name: Upload coverage report artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
@@ -52,6 +70,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm install
 
+      - name: Run ESLint
+        run: npm run lint -- --ignore-pattern 'playwright-report/**' --ignore-pattern 'test-results/**'
+
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
@@ -70,7 +91,7 @@ jobs:
       - name: Validate docker-compose.yml syntax
         run: docker compose config -q
 
-      - name: Validate Postman Collection JSON schema
+      - name: Validate Postman collection structure
         run: jq -e '.info.name and (.item | length >= 15)' infra/postman/confhub.collection.json > /dev/null
 
   http-integration-tests:
@@ -94,22 +115,33 @@ jobs:
       - name: Build API project
         run: dotnet build ConfHub.API/ConfHub.API.csproj -c Release --no-restore
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Install newman CLI
         run: npm install -g newman
 
-      - name: Validate Postman collection JSON schema
+      - name: Install Playwright dependencies and Chromium
+        working-directory: frontend
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: Validate Postman collection structure
         run: jq -e '.info.name and (.item | length >= 15)' infra/postman/confhub.collection.json > /dev/null
 
       - name: Check Docker daemon availability
         id: docker-check
         run: |
           if docker info > /dev/null 2>&1; then
-            echo "docker_available=true" >> $GITHUB_OUTPUT
+            echo "docker_available=true" >> "$GITHUB_OUTPUT"
           else
-            echo "docker_available=false" >> $GITHUB_OUTPUT
+            echo "docker_available=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Docker compose up with wait
+        id: stack
         if: steps.docker-check.outputs.docker_available == 'true'
         run: |
           docker compose up --build --wait --wait-timeout 180
@@ -120,6 +152,23 @@ jobs:
           newman run infra/postman/confhub.collection.json --reporters cli,json --reporter-json-export newman-results.json
         continue-on-error: false
 
+      - name: Run live Playwright E2E through Nginx
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        working-directory: frontend
+        run: |
+          # Newman and Playwright share the auth limiter (10 requests/minute/IP).
+          sleep 61
+          npx playwright test --config=e2e/playwright.config.ts
+
+      - name: Upload Playwright diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+
       - name: Upload Newman results artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -129,7 +178,7 @@ jobs:
 
       - name: Cleanup Docker services
         if: always() && steps.docker-check.outputs.docker_available == 'true'
-        run: docker compose down -v
+        run: docker compose down
 
       - name: Fail test when Docker daemon unavailable
         if: steps.docker-check.outputs.docker_available == 'false'

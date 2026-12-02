@@ -361,6 +361,40 @@
       }
     },
     {
+      "name": "10b. Login as 3rd Reviewer (resolve user id for max-2 rule)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Third reviewer login returns 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.user && json.user.id).to.be.a('string');",
+              "    pm.collectionVariables.set('thirdReviewerId', json.user.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"reviewer3@hueuni.edu.vn\",\n  \"password\": \"Password123\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "login"]
+        }
+      }
+    },
+    {
       "name": "11. [ĐT19 Rule #2] Chair Assigns 3rd Reviewer -> 409 Conflict (Max 2 Reviewers)",
       "event": [
         {
@@ -670,6 +704,12 @@
               "    pm.response.to.have.status(200);",
               "    const rows = pm.response.json();",
               "    pm.expect(rows).to.be.an('array');",
+              "    const paper = rows.find(row => row.paperId === pm.collectionVariables.get('paperId'));",
+              "    pm.expect(paper, 'submitted paper must appear in report').to.exist;",
+              "    pm.expect(paper.status).to.eql('Accepted');",
+              "    pm.expect(paper.assignedReviewers).to.eql(2);",
+              "    pm.expect(paper.completedReviews).to.eql(2);",
+              "    pm.expect(paper.averageScore).to.eql(4.5);",
               "});"
             ]
           }
@@ -691,7 +731,7 @@
       }
     },
     {
-      "name": "21. Chair Exports Paper Report via Strategy Pattern (CSV & JSON)",
+      "name": "21. Chair Exports Paper Report via CSV Strategy",
       "event": [
         {
           "listen": "test",
@@ -717,6 +757,40 @@
           "path": ["api", "reports", "papers", "export"],
           "query": [
             { "key": "format", "value": "CSV" },
+            { "key": "minCompletedReviews", "value": "0" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "22. Chair Exports Paper Report via JSON Strategy",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('JSON export returns 200 OK with application/json content type', function () {",
+            "    pm.response.to.have.status(200);",
+            "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+            "    const rows = pm.response.json();",
+            "    pm.expect(rows).to.be.an('array');",
+            "    const paper = rows.find(row => row.paperId === pm.collectionVariables.get('paperId'));",
+            "    pm.expect(paper, 'submitted paper must appear in export').to.exist;",
+            "    pm.expect(paper.status).to.eql('Accepted');",
+            "    pm.expect(paper.averageScore).to.eql(4.5);",
+            "});"
+          ]
+        }
+      }],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{chairToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/reports/papers/export?format=JSON&minCompletedReviews=0",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "reports", "papers", "export"],
+          "query": [
+            { "key": "format", "value": "JSON" },
             { "key": "minCompletedReviews", "value": "0" }
           ]
         }
