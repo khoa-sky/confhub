@@ -127,6 +127,52 @@ public sealed class ReviewAssignmentAndTokenTests
     }
 
     [Fact]
+    public async Task AssignReviewer_WhenReviewerAlreadyAssigned_ThrowsConflictException()
+    {
+        // Arrange
+        var authorId = Guid.NewGuid();
+        var reviewerId = Guid.NewGuid();
+        var paper = Paper.Create(
+            Guid.NewGuid(),
+            authorId,
+            "Dinh Le Anh Khoa",
+            "author@dthu.edu.vn",
+            "Dong Thap University",
+            "Blind Peer Review Security",
+            "Detailed abstract on double-blind peer review...",
+            "security, blind-review",
+            "https://confhub.dthu.edu.vn/manuscripts/anonymous.pdf");
+
+        var reviewer = new UserAccountDto(
+            reviewerId,
+            "reviewer1@ctu.edu.vn",
+            "TS. Le Hoang Nam",
+            "Can Tho University",
+            ["Reviewer"],
+            []);
+
+        _papers.Setup(r => r.GetByIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paper);
+        _userAccounts.Setup(u => u.FindByIdAsync(reviewerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(reviewer);
+        _assignments.Setup(a => a.ExistsAsync(paper.Id, reviewerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var service = CreateService();
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.AssignReviewerAsync(new AssignReviewerCommand(paper.Id, reviewerId)));
+
+        Assert.Contains("already assigned", ex.Message, StringComparison.OrdinalIgnoreCase);
+        _assignments.Verify(
+            a => a.CountActiveByPaperIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _assignments.Verify(a => a.Add(It.IsAny<ReviewAssignment>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task RespondToInvitation_FirstTimeWithValidToken_MarksInvitationUsedAndUpdatesStatus()
     {
         // Arrange
@@ -209,6 +255,88 @@ public sealed class ReviewAssignmentAndTokenTests
     }
 
     [Fact]
+    public async Task RespondToInvitation_WhenDeclinedWithValidToken_MarksInvitationUsedAndSetsDeclinedStatus()
+    {
+        // Arrange
+        var paperId = Guid.NewGuid();
+        var reviewerId = Guid.NewGuid();
+        const string rawToken = "validPayload.validSignature";
+        const string tokenHash = "sha256_valid_decline_token_hash";
+
+        var assignment = ReviewAssignment.Create(
+            paperId,
+            reviewerId,
+            "TS. Le Hoang Nam",
+            "reviewer1@ctu.edu.vn",
+            "Can Tho University",
+            tokenHash,
+            DateTime.UtcNow.AddDays(7));
+
+        var payload = new InvitationTokenPayload(
+            paperId,
+            reviewerId,
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds());
+
+        _invitationTokens.Setup(t => t.ValidateToken(rawToken))
+            .Returns((InvitationTokenValidationResult.Valid, payload, tokenHash));
+        _assignments.Setup(a => a.GetByTokenHashAsync(tokenHash, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(assignment);
+
+        var service = CreateService();
+
+        // Act
+        var dto = await service.RespondToInvitationAsync(new RespondToInvitationCommand(rawToken, Accept: false));
+
+        // Assert
+        Assert.True(dto.IsInvitationUsed);
+        Assert.Equal(InvitationStatus.Declined.ToString(), dto.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RespondToInvitation_WhenDeclinedSecondTime_ThrowsConflictException_OneTimeUseOnly()
+    {
+        // Arrange
+        var paperId = Guid.NewGuid();
+        var reviewerId = Guid.NewGuid();
+        const string rawToken = "validPayload.validSignature";
+        const string tokenHash = "sha256_used_decline_token_hash";
+
+        var assignment = ReviewAssignment.Create(
+            paperId,
+            reviewerId,
+            "TS. Le Hoang Nam",
+            "reviewer1@ctu.edu.vn",
+            "Can Tho University",
+            tokenHash,
+            DateTime.UtcNow.AddDays(7));
+
+        assignment.ConsumeOneTimeInvitation(accept: false, DateTime.UtcNow);
+
+        var payload = new InvitationTokenPayload(
+            paperId,
+            reviewerId,
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds());
+
+        _invitationTokens.Setup(t => t.ValidateToken(rawToken))
+            .Returns((InvitationTokenValidationResult.Valid, payload, tokenHash));
+        _assignments.Setup(a => a.GetByTokenHashAsync(tokenHash, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(assignment);
+
+        var service = CreateService();
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.RespondToInvitationAsync(new RespondToInvitationCommand(rawToken, Accept: false)));
+
+        Assert.Contains("already been used", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(InvitationStatus.Declined, assignment.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task RespondToInvitation_WhenTokenSignatureTampered_ThrowsBusinessRuleException()
     {
         // Arrange
@@ -225,6 +353,35 @@ public sealed class ReviewAssignmentAndTokenTests
 
         Assert.Contains("Invalid or tampered", ex.Message, StringComparison.OrdinalIgnoreCase);
         _assignments.Verify(a => a.GetByTokenHashAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RespondToInvitation_WhenTokenExpired_ThrowsBusinessRuleException()
+    {
+        // Arrange
+        const string expiredToken = "expiredPayload.validSignature";
+        const string tokenHash = "sha256_expired_token_hash";
+
+        var payload = new InvitationTokenPayload(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            DateTimeOffset.UtcNow.AddDays(-14).ToUnixTimeSeconds(),
+            DateTimeOffset.UtcNow.AddDays(-7).ToUnixTimeSeconds());
+
+        _invitationTokens.Setup(t => t.ValidateToken(expiredToken))
+            .Returns((InvitationTokenValidationResult.Expired, payload, tokenHash));
+
+        var service = CreateService();
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.RespondToInvitationAsync(new RespondToInvitationCommand(expiredToken, Accept: true)));
+
+        Assert.Contains("expired", ex.Message, StringComparison.OrdinalIgnoreCase);
+        _assignments.Verify(
+            a => a.GetByTokenHashAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
