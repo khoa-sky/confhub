@@ -156,12 +156,15 @@ public sealed class PaperService(
 
         if (!isChair)
         {
-            var isAssigned = await assignments.ExistsAsync(paperId, reviewerId, ct);
-            if (!isAssigned)
+            var paperAssignments = await assignments.GetByPaperIdAsync(paperId, ct);
+            var hasAcceptedAssignment = paperAssignments.Any(a =>
+                a.ReviewerId == reviewerId && a.Status == InvitationStatus.Accepted);
+            if (!hasAcceptedAssignment)
             {
-                logger.LogWarning("Blind review access denied: Reviewer {ReviewerId} is not assigned to Paper {PaperId}.",
+                logger.LogWarning(
+                    "Blind review access denied: Reviewer {ReviewerId} has no accepted assignment for Paper {PaperId}.",
                     reviewerId, paperId);
-                throw new ForbiddenAccessException("You are not assigned as a reviewer for this paper.");
+                throw new ForbiddenAccessException("You are not an accepted reviewer for this paper.");
             }
         }
 

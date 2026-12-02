@@ -1,6 +1,7 @@
 using ConfHub.Application.DTOs;
 using ConfHub.Application.Services;
 using ConfHub.Domain.Entities;
+using ConfHub.Domain.Exceptions;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Security.Cryptography;
 using System.Text;
@@ -197,5 +198,54 @@ public sealed class AuthAndArgon2Tests
         Assert.Equal("replacement", result.RefreshToken);
         _refreshTokens.Verify(x => x.Add(It.Is<RefreshTokenRecord>(t => t.TokenHash == "new-hash" && t.UserId == user.Id)), Times.Once);
         _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Refresh_WhenTokenExpired_RevokesTokenAndRejectsWithoutIssuingReplacement()
+    {
+        // Arrange
+        var user = CreateUser();
+        var token = RefreshTokenRecord.Create(user.Id, "expired-hash", DateTime.UtcNow.AddMinutes(-1));
+        _jwtTokens.Setup(x => x.HashRefreshToken("expired-token")).Returns("expired-hash");
+        _refreshTokens.Setup(x => x.FindByHashAsync("expired-hash", It.IsAny<CancellationToken>())).ReturnsAsync(token);
+        // Act
+        var action = () => CreateAuthService().RefreshAsync(new RefreshTokenCommand("expired-token"));
+        // Assert
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(action);
+        Assert.True(token.IsRevoked);
+        _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _refreshTokens.Verify(x => x.Add(It.IsAny<RefreshTokenRecord>()), Times.Never);
+        _refreshTokens.Verify(x => x.RevokeAllForUserAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Register_WhenRoleIsNotAllowed_ThrowsBusinessRuleExceptionWithoutCreatingUser()
+    {
+        // Arrange
+        var command = new RegisterUserCommand(
+            "new@example.test", "Password123!", "New User", "Test University", "Administrator");
+        // Act
+        var action = () => CreateAuthService().RegisterAsync(command);
+        // Assert
+        await Assert.ThrowsAsync<BusinessRuleException>(action);
+        _userAccounts.Verify(x => x.RegisterAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _refreshTokens.Verify(x => x.Add(It.IsAny<RefreshTokenRecord>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Logout_WhenRefreshTokenProvided_RevokesMatchingToken()
+    {
+        // Arrange
+        var user = CreateUser();
+        var token = RefreshTokenRecord.Create(user.Id, "logout-hash", DateTime.UtcNow.AddDays(1));
+        _jwtTokens.Setup(x => x.HashRefreshToken("logout-token")).Returns("logout-hash");
+        _refreshTokens.Setup(x => x.FindByHashAsync("logout-hash", It.IsAny<CancellationToken>())).ReturnsAsync(token);
+        // Act
+        await CreateAuthService().LogoutAsync(user.Id, "logout-token");
+        // Assert
+        Assert.True(token.IsRevoked);
+        _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _refreshTokens.Verify(x => x.RevokeAllForUserAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
