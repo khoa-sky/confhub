@@ -181,6 +181,139 @@ public sealed class BlindReviewAndReportTests
         Assert.Contains("\"title\": \"Blind Peer Review Security\"", jsonContent);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    public async Task SubmitReview_WhenScoreIsOutOfRange_ThrowsBusinessRuleException(int score)
+    {
+        // Arrange
+        var paper = CreateSamplePaper();
+        var reviewerId = Guid.NewGuid();
+        var acceptedAssignment = CreateAcceptedAssignment(paper.Id, reviewerId, "hash-range");
+
+        _papers.Setup(r => r.GetByIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paper);
+        _assignments.Setup(r => r.GetByPaperIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([acceptedAssignment]);
+        _reviews.Setup(r => r.ExistsByAssignmentIdAsync(acceptedAssignment.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var service = CreateService();
+        var command = new SubmitReviewCommand(paper.Id, reviewerId, score, "Feedback text.", null);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.SubmitReviewAsync(command));
+        _reviews.Verify(r => r.Add(It.IsAny<Review>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _observer.Verify(o => o.OnReviewSubmittedAsync(
+            It.IsAny<Paper>(), It.IsAny<Review>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SubmitReview_WhenReviewerIsNotAssigned_ThrowsForbiddenAccessException()
+    {
+        // Arrange
+        var paper = CreateSamplePaper();
+        var assignedReviewerId = Guid.NewGuid();
+        var strangerId = Guid.NewGuid();
+        var assignment = CreateAcceptedAssignment(paper.Id, assignedReviewerId, "hash-unassigned");
+
+        _papers.Setup(r => r.GetByIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paper);
+        _assignments.Setup(r => r.GetByPaperIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([assignment]);
+
+        var service = CreateService();
+        var command = new SubmitReviewCommand(paper.Id, strangerId, 4, "Unauthorized review attempt.", null);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => service.SubmitReviewAsync(command));
+        _reviews.Verify(r => r.Add(It.IsAny<Review>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetAnonymousReviews_WhenRequesterIsNeitherAuthorNorChair_ThrowsForbiddenAccessException()
+    {
+        // Arrange
+        var paper = CreateSamplePaper();
+        _papers.Setup(r => r.GetByIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paper);
+
+        var service = CreateService();
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            service.GetAnonymousReviewsForPaperAsync(paper.Id, Guid.NewGuid(), isChair: false));
+        _reviews.Verify(r => r.GetByPaperIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetAnonymousReviews_ForAuthor_ReturnsDtosWithoutReviewerIdentityOrConfidentialComments()
+    {
+        // Arrange
+        var paper = CreateSamplePaper();
+        var reviewerId = Guid.NewGuid();
+        var assignment = CreateAcceptedAssignment(paper.Id, reviewerId, "hash-privacy");
+        var review = Review.Create(assignment.Id, paper.Id, reviewerId, 4, "Constructive feedback.", "Secret note for chair only.");
+
+        _papers.Setup(r => r.GetByIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paper);
+        _reviews.Setup(r => r.GetByPaperIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([review]);
+
+        var service = CreateService();
+
+        // Act
+        var dtos = await service.GetAnonymousReviewsForPaperAsync(paper.Id, paper.AuthorId, isChair: false);
+
+        // Assert
+        var dto = Assert.Single(dtos);
+        Assert.Equal("Constructive feedback.", dto.CommentsForAuthor);
+        Assert.Equal(1, dto.ReviewerIndex);
+        Assert.DoesNotContain(typeof(AnonymousReviewDto).GetProperties(), p => p.Name.Contains("ReviewerId", StringComparison.Ordinal));
+        Assert.DoesNotContain(typeof(AnonymousReviewDto).GetProperties(), p => p.Name.Contains("Confidential", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GetFullReviewsForChair_ReturnsReviewerIdentityAndConfidentialComments()
+    {
+        // Arrange
+        var paper = CreateSamplePaper();
+        var reviewerId = Guid.NewGuid();
+        var assignment = CreateAcceptedAssignment(paper.Id, reviewerId, "hash-chair");
+        var review = Review.Create(assignment.Id, paper.Id, reviewerId, 2, "Needs more evidence.", "Author conflict suspected.");
+
+        _papers.Setup(r => r.GetByIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paper);
+        _reviews.Setup(r => r.GetByPaperIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([review]);
+        _assignments.Setup(r => r.GetByPaperIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([assignment]);
+
+        var service = CreateService();
+
+        // Act
+        var dtos = await service.GetFullReviewsForChairAsync(paper.Id);
+
+        // Assert
+        var dto = Assert.Single(dtos);
+        Assert.Equal(reviewerId, dto.ReviewerId);
+        Assert.Equal("TS. Le Hoang Nam", dto.ReviewerName);
+        Assert.Equal("Author conflict suspected.", dto.ConfidentialCommentsForChair);
+    }
+
+    [Fact]
+    public async Task ExportReport_WhenFormatIsUnsupported_ThrowsBusinessRuleException()
+    {
+        // Arrange
+        var service = CreateService();
+
+        // Act & Assert
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.ExportReportAsync("PDF"));
+        _reportQuery.Verify(q => q.GetPaperReviewSummaryAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private static Paper CreateSamplePaper() =>
         Paper.Create(
             Guid.NewGuid(),
