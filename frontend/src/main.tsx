@@ -1,13 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "react-router";
+import { router } from "./app/router";
+import { useAuthStore } from "./features/auth/authStore";
 import "./index.css";
-
-// TODO [FE-1]: Wire QueryClientProvider and RouterProvider from ./app/router
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <main className="p-6">
-      <h1 className="text-xl font-bold">ConfHub Frontend Skeleton</h1>
-      <p>TODO [FE-1]: Mount app router and layout.</p>
-    </main>
-  </StrictMode>
-);
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
+useAuthStore.subscribe((state, previous) => {
+  if (state.user?.id !== previous.user?.id) queryClient.clear();
+});
+createRoot(document.getElementById("root")!).render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router}/></QueryClientProvider></StrictMode>);

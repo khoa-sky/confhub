@@ -58,9 +58,34 @@ public class ReviewAssignment
         string invitationTokenHash,
         DateTime invitationExpiresAtUtc)
     {
-        // TODO [Thành viên 1 - Team Lead (feature/m1-lead-core-devops)]:
-        // Validate dữ liệu đầu vào và khởi tạo ReviewAssignment với IsInvitationUsed = false, Status = Pending.
-        throw new NotImplementedException("TODO [M1 - Team Lead]: Cài đặt ReviewAssignment.Create(...)");
+        if (paperId == Guid.Empty)
+            throw new ArgumentException("PaperId is required.", nameof(paperId));
+        if (reviewerId == Guid.Empty)
+            throw new ArgumentException("ReviewerId is required.", nameof(reviewerId));
+        if (string.IsNullOrWhiteSpace(reviewerName))
+            throw new ArgumentException("ReviewerName cannot be empty.", nameof(reviewerName));
+        if (string.IsNullOrWhiteSpace(reviewerEmail))
+            throw new ArgumentException("ReviewerEmail cannot be empty.", nameof(reviewerEmail));
+        if (string.IsNullOrWhiteSpace(reviewerAffiliation))
+            throw new ArgumentException("ReviewerAffiliation cannot be empty.", nameof(reviewerAffiliation));
+        if (string.IsNullOrWhiteSpace(invitationTokenHash))
+            throw new ArgumentException("InvitationTokenHash cannot be empty.", nameof(invitationTokenHash));
+
+        return new ReviewAssignment
+        {
+            Id = Guid.NewGuid(),
+            PaperId = paperId,
+            ReviewerId = reviewerId,
+            ReviewerName = reviewerName.Trim(),
+            ReviewerEmail = reviewerEmail.Trim(),
+            ReviewerAffiliation = reviewerAffiliation.Trim(),
+            InvitationTokenHash = invitationTokenHash.Trim(),
+            InvitationExpiresAtUtc = invitationExpiresAtUtc.ToUniversalTime(),
+            IsInvitationUsed = false,
+            InvitationUsedAtUtc = null,
+            Status = InvitationStatus.Pending,
+            AssignedAtUtc = DateTime.UtcNow
+        };
     }
 
     /// <summary>
@@ -68,10 +93,14 @@ public class ReviewAssignment
     /// </summary>
     public void ConsumeOneTimeInvitation(bool accept, DateTime currentUtc)
     {
-        // TODO [Thành viên 1 - Team Lead (feature/m1-lead-core-devops)]:
-        // 1. Nếu IsInvitationUsed == true -> Ném ConflictException (409: Liên kết mời đã được sử dụng).
-        // 2. Nếu currentUtc > InvitationExpiresAtUtc -> Ném BusinessRuleException (400: Liên kết đã hết hạn).
-        // 3. Đặt IsInvitationUsed = true, InvitationUsedAtUtc = currentUtc, và cập nhật Status (Accepted / Declined).
-        throw new NotImplementedException("TODO [M1 - Team Lead]: Cài đặt ReviewAssignment.ConsumeOneTimeInvitation(...)");
+        if (IsInvitationUsed)
+            throw new ConflictException("One-time invitation link has already been used.");
+
+        if (currentUtc > InvitationExpiresAtUtc)
+            throw new BusinessRuleException("One-time invitation link has expired.");
+
+        IsInvitationUsed = true;
+        InvitationUsedAtUtc = currentUtc;
+        Status = accept ? InvitationStatus.Accepted : InvitationStatus.Declined;
     }
 }

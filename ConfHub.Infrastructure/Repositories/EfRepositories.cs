@@ -118,23 +118,30 @@ public sealed class LoggingPaperRepository(
         int take,
         CancellationToken ct = default)
     {
-        logger.LogDebug("[DECORATOR-REPO] SearchAsync Papers (ConferenceId={ConferenceId}, Status={Status}, Search='{Search}', Skip={Skip}, Take={Take})",
+        logger.LogDebug("[DECORATOR-REPO] SearchAsync Papers starting (ConferenceId={ConferenceId}, Status={Status}, Search='{Search}', Skip={Skip}, Take={Take})",
             conferenceId, status, search, skip, take);
-        return await inner.SearchAsync(conferenceId, status, search, skip, take, ct);
+        var result = await inner.SearchAsync(conferenceId, status, search, skip, take, ct);
+        logger.LogDebug("[DECORATOR-REPO] SearchAsync Papers completed (ReturnedCount={ReturnedCount}, TotalCount={TotalCount})",
+            result.Items.Count, result.TotalCount);
+        return result;
     }
 
     /// <inheritdoc />
-    public Task<Paper?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    public async Task<Paper?> GetByIdAsync(Guid id, CancellationToken ct = default)
     {
-        logger.LogDebug("[DECORATOR-REPO] GetByIdAsync Paper {PaperId}", id);
-        return inner.GetByIdAsync(id, ct);
+        logger.LogDebug("[DECORATOR-REPO] GetByIdAsync Paper {PaperId} starting", id);
+        var paper = await inner.GetByIdAsync(id, ct);
+        logger.LogDebug("[DECORATOR-REPO] GetByIdAsync Paper {PaperId} completed (Found={Found})", id, paper is not null);
+        return paper;
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<Paper>> GetByAuthorIdAsync(Guid authorId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<Paper>> GetByAuthorIdAsync(Guid authorId, CancellationToken ct = default)
     {
-        logger.LogDebug("[DECORATOR-REPO] GetByAuthorIdAsync Author {AuthorId}", authorId);
-        return inner.GetByAuthorIdAsync(authorId, ct);
+        logger.LogDebug("[DECORATOR-REPO] GetByAuthorIdAsync Author {AuthorId} starting", authorId);
+        var items = await inner.GetByAuthorIdAsync(authorId, ct);
+        logger.LogDebug("[DECORATOR-REPO] GetByAuthorIdAsync Author {AuthorId} completed (Count={Count})", authorId, items.Count);
+        return items;
     }
 
     /// <inheritdoc />
@@ -143,6 +150,7 @@ public sealed class LoggingPaperRepository(
         logger.LogInformation("[DECORATOR-REPO] Staging new Paper '{Title}' ({PaperId}) by '{Affiliation}'",
             paper.Title, paper.Id, paper.AuthorAffiliation);
         inner.Add(paper);
+        logger.LogDebug("[DECORATOR-REPO] Staged new Paper {PaperId} in underlying repository", paper.Id);
     }
 
     /// <inheritdoc />
@@ -150,6 +158,7 @@ public sealed class LoggingPaperRepository(
     {
         logger.LogInformation("[DECORATOR-REPO] Staging removal of Paper {PaperId}", paper.Id);
         inner.Remove(paper);
+        logger.LogDebug("[DECORATOR-REPO] Staged removal of Paper {PaperId} in underlying repository", paper.Id);
     }
 }
 

@@ -1,7 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using ConfHub.Application.DTOs;
-using ConfHub.Application.Interfaces;
 using ConfHub.Application.Services;
 using ConfHub.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -14,23 +13,23 @@ namespace ConfHub.API.Controllers;
 public sealed class RegisterRequest
 {
     /// <summary>User email address.</summary>
-    [Required(ErrorMessage = "Email không được để trống.")]
-    [EmailAddress(ErrorMessage = "Định dạng email không hợp lệ.")]
+    [Required(ErrorMessage = "Email is required.")]
+    [EmailAddress(ErrorMessage = "Invalid email format.")]
     [StringLength(200)]
     public string Email { get; init; } = string.Empty;
 
     /// <summary>User password (minimum 8 chars, uppercase, lowercase, digit).</summary>
-    [Required(ErrorMessage = "Mật khẩu không được để trống.")]
-    [StringLength(100, MinimumLength = 8, ErrorMessage = "Mật khẩu phải từ 8 ký tự trở lên.")]
+    [Required(ErrorMessage = "Password is required.")]
+    [StringLength(100, MinimumLength = 8, ErrorMessage = "Password must be at least 8 characters long.")]
     public string Password { get; init; } = string.Empty;
 
     /// <summary>Full display name.</summary>
-    [Required(ErrorMessage = "Họ tên hiển thị không được để trống.")]
+    [Required(ErrorMessage = "DisplayName is required.")]
     [StringLength(150)]
     public string DisplayName { get; init; } = string.Empty;
 
     /// <summary>Institutional affiliation/organization (required for Conflict-of-Interest validation in Topic 19).</summary>
-    [Required(ErrorMessage = "Đơn vị công tác (Affiliation) không được để trống.")]
+    [Required(ErrorMessage = "Affiliation is required.")]
     [StringLength(200)]
     public string Affiliation { get; init; } = string.Empty;
 
@@ -43,12 +42,12 @@ public sealed class RegisterRequest
 public sealed class LoginRequest
 {
     /// <summary>Registered email address.</summary>
-    [Required(ErrorMessage = "Email không được để trống.")]
+    [Required(ErrorMessage = "Email is required.")]
     [EmailAddress]
     public string Email { get; init; } = string.Empty;
 
     /// <summary>Account password.</summary>
-    [Required(ErrorMessage = "Mật khẩu không được để trống.")]
+    [Required(ErrorMessage = "Password is required.")]
     public string Password { get; init; } = string.Empty;
 }
 
@@ -56,8 +55,15 @@ public sealed class LoginRequest
 public sealed class RefreshTokenRequest
 {
     /// <summary>One-time refresh token issued during login or previous refresh.</summary>
-    [Required(ErrorMessage = "RefreshToken không được để trống.")]
+    [Required(ErrorMessage = "RefreshToken is required.")]
     public string RefreshToken { get; init; } = string.Empty;
+}
+
+/// <summary>Request DTO for logging out and revoking a refresh token.</summary>
+public sealed class LogoutRequest
+{
+    /// <summary>Optional refresh token to revoke.</summary>
+    public string? RefreshToken { get; init; }
 }
 
 /// <summary>
@@ -112,30 +118,37 @@ public sealed class AuthController(AuthService authService) : ControllerBase
     }
 
     /// <summary>
-    /// Retrieves current authenticated user's account information.
+    /// Retrieves the currently authenticated user's profile and roles (`GET /api/auth/me`).
     /// </summary>
     [HttpGet("me")]
     [Authorize]
     [ProducesResponseType(typeof(UserAccountDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<UserAccountDto>> Me(CancellationToken ct)
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UserAccountDto>> GetMe(CancellationToken ct)
     {
-        var userId = Guid.Parse(User.FindFirst("sub")!.Value);
-        var userDto = await authService.MeAsync(userId, ct);
-        return Ok(userDto);
+        var userId = GetCurrentUserId();
+        var user = await authService.GetCurrentUserAsync(userId, ct);
+        return Ok(user);
     }
 
     /// <summary>
-    /// Logs out the current user by revoking their refresh token.
+    /// Logs out the current user and revokes the provided refresh token (`POST /api/auth/logout`).
     /// </summary>
     [HttpPost("logout")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Logout([FromBody] RefreshTokenRequest req, CancellationToken ct)
+    public async Task<IActionResult> Logout([FromBody] LogoutRequest? req, CancellationToken ct)
     {
-        await authService.LogoutAsync(new RefreshTokenCommand(req.RefreshToken), ct);
+        var userId = GetCurrentUserId();
+        await authService.LogoutAsync(userId, req?.RefreshToken, ct);
         return NoContent();
+    }
+
+    private Guid GetCurrentUserId()
+    {
+        var sub = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return Guid.TryParse(sub, out var id) ? id : Guid.Empty;
     }
 }

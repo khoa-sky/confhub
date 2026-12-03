@@ -69,11 +69,38 @@ public class Paper
         string keywords,
         string manuscriptUrl)
     {
-        // TODO [Thành viên 1 - Team Lead (feature/m1-lead-core-devops)]:
-        // 1. Kiểm tra dữ liệu đầu vào (conferenceId, authorId != Guid.Empty; authorName, authorAffiliation, title, abstract không rỗng; authorEmail có '@').
-        // 2. Nếu sai ném ArgumentException.
-        // 3. Khởi tạo và trả về đối tượng Paper với Status = PaperStatus.Submitted.
-        throw new NotImplementedException("TODO [M1 - Team Lead]: Cài đặt Paper.Create(...)");
+        if (conferenceId == Guid.Empty)
+            throw new ArgumentException("ConferenceId is required.", nameof(conferenceId));
+        if (authorId == Guid.Empty)
+            throw new ArgumentException("AuthorId is required.", nameof(authorId));
+        if (string.IsNullOrWhiteSpace(authorName))
+            throw new ArgumentException("AuthorName cannot be empty.", nameof(authorName));
+        if (string.IsNullOrWhiteSpace(authorEmail) || !authorEmail.Contains('@', StringComparison.Ordinal))
+            throw new ArgumentException("AuthorEmail must be a valid email address.", nameof(authorEmail));
+        if (string.IsNullOrWhiteSpace(authorAffiliation))
+            throw new ArgumentException("AuthorAffiliation cannot be empty.", nameof(authorAffiliation));
+        if (string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("Paper title cannot be empty.", nameof(title));
+        if (string.IsNullOrWhiteSpace(@abstract))
+            throw new ArgumentException("Paper abstract cannot be empty.", nameof(@abstract));
+
+        return new Paper
+        {
+            Id = Guid.NewGuid(),
+            ConferenceId = conferenceId,
+            AuthorId = authorId,
+            AuthorName = authorName.Trim(),
+            AuthorEmail = authorEmail.Trim(),
+            AuthorAffiliation = authorAffiliation.Trim(),
+            Title = title.Trim(),
+            Abstract = @abstract.Trim(),
+            Keywords = keywords?.Trim() ?? string.Empty,
+            ManuscriptUrl = string.IsNullOrWhiteSpace(manuscriptUrl)
+                ? "https://confhub.dthu.edu.vn/manuscripts/anonymous.pdf"
+                : manuscriptUrl.Trim(),
+            Status = PaperStatus.Submitted,
+            SubmittedAtUtc = DateTime.UtcNow
+        };
     }
 
     /// <summary>
@@ -81,11 +108,20 @@ public class Paper
     /// </summary>
     public void UpdateManuscript(string title, string @abstract, string keywords, string manuscriptUrl)
     {
-        // TODO [Thành viên 1 - Team Lead (feature/m1-lead-core-devops)]:
-        // 1. Kiểm tra nếu Status != PaperStatus.Submitted thì ném BusinessRuleException.
-        // 2. Kiểm tra title, abstract không rỗng.
-        // 3. Cập nhật các thuộc tính.
-        throw new NotImplementedException("TODO [M1 - Team Lead]: Cài đặt Paper.UpdateManuscript(...)");
+        if (Status != PaperStatus.Submitted)
+            throw new BusinessRuleException("Paper manuscript can only be updated while in Submitted status.");
+        if (string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("Paper title cannot be empty.", nameof(title));
+        if (string.IsNullOrWhiteSpace(@abstract))
+            throw new ArgumentException("Paper abstract cannot be empty.", nameof(@abstract));
+
+        Title = title.Trim();
+        Abstract = @abstract.Trim();
+        Keywords = keywords?.Trim() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(manuscriptUrl))
+        {
+            ManuscriptUrl = manuscriptUrl.Trim();
+        }
     }
 
     /// <summary>
@@ -96,24 +132,41 @@ public class Paper
     /// </summary>
     public void EnsureCanAssignReviewer(Guid reviewerId, string reviewerAffiliation, int currentActiveReviewerCount)
     {
-        // TODO [Thành viên 1 - Team Lead (feature/m1-lead-core-devops)]:
-        // Cài đặt 3 kiểm tra quy tắc nghiệp vụ ĐT19 tại đây.
-        throw new NotImplementedException("TODO [M1 - Team Lead]: Cài đặt quy tắc ĐT19 trong Paper.EnsureCanAssignReviewer(...)");
+        if (reviewerId == AuthorId)
+            throw new BusinessRuleException("Conflict of Interest: An author cannot review their own paper.");
+
+        if (!string.IsNullOrWhiteSpace(reviewerAffiliation) &&
+            string.Equals(AuthorAffiliation.Trim(), reviewerAffiliation.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessRuleException(
+                $"Conflict of Interest: Reviewer affiliation '{reviewerAffiliation.Trim()}' cannot be the same as the author's affiliation '{AuthorAffiliation}'.");
+        }
+
+        if (currentActiveReviewerCount >= RequiredReviewersCount)
+        {
+            throw new ConflictException(
+                $"Paper has already reached the maximum of {RequiredReviewersCount} active reviewers.");
+        }
     }
 
     /// <summary>Chuyển trạng thái bài báo sang UnderReview.</summary>
     public void MarkUnderReview()
     {
-        // TODO [Thành viên 1 - Team Lead]: Chuyển Status sang PaperStatus.UnderReview nếu đang là Submitted.
-        throw new NotImplementedException("TODO [M1 - Team Lead]: Cài đặt Paper.MarkUnderReview()");
+        if (Status == PaperStatus.Submitted)
+        {
+            Status = PaperStatus.UnderReview;
+        }
     }
 
     /// <summary>Chốt kết quả Accepted/Rejected khi đã nhận đủ 2 bài chấm phản biện.</summary>
     public void FinalizeDecisionFromReviews(IReadOnlyCollection<int> scores)
     {
-        // TODO [Thành viên 1 - Team Lead]:
-        // Nếu scores.Count >= RequiredReviewersCount (2), tính điểm trung bình:
-        // >= AcceptanceScoreThreshold (3.0) -> PaperStatus.Accepted, ngược lại -> PaperStatus.Rejected.
-        throw new NotImplementedException("TODO [M1 - Team Lead]: Cài đặt Paper.FinalizeDecisionFromReviews(...)");
+        if (scores is null || scores.Count < RequiredReviewersCount)
+            return;
+
+        var averageScore = scores.Average();
+        Status = averageScore >= AcceptanceScoreThreshold
+            ? PaperStatus.Accepted
+            : PaperStatus.Rejected;
     }
 }
