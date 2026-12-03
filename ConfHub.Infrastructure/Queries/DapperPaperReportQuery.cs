@@ -9,10 +9,11 @@ using Microsoft.EntityFrameworkCore;
 namespace ConfHub.Infrastructure.Queries;
 
 /// <summary>
-/// [THÀNH VIÊN 5 - BLIND REVIEW &amp; DAPPER REPORT] Truy vấn báo cáo tổng hợp hội nghị bằng Dapper
-/// sử dụng câu lệnh SQL thuần có LEFT JOIN, GROUP BY và tham số hóa chống SQL Injection (Chương 4.2).
+/// Blind-review conference paper report query using Dapper with parameterized raw SQL
+/// (LEFT JOIN, GROUP BY, HAVING) plus Redis cache-aside keyed by namespaced, versioned keys that include minCompletedReviews.
+/// NOTE: COUNT(DISTINCT ...) returns bigint from PostgreSQL; cast to int for PaperReportRow mapping.
 /// </summary>
-public sealed class DapperPaperReportQuery(ConfHubDbContext db) : IPaperReportQuery
+public sealed class DapperPaperReportQuery(ConfHubDbContext db, RedisCacheService? cache = null) : IPaperReportQuery
 {
     private const string ReportSql = """
         SELECT p."Id" AS "PaperId",
@@ -20,8 +21,8 @@ public sealed class DapperPaperReportQuery(ConfHubDbContext db) : IPaperReportQu
                c."Acronym" AS "ConferenceAcronym",
                p."AuthorAffiliation" AS "AuthorAffiliation",
                p."Status" AS "Status",
-               COUNT(DISTINCT a."Id") AS "AssignedReviewers",
-               COUNT(DISTINCT r."Id") AS "CompletedReviews",
+               CAST(COUNT(DISTINCT a."Id") AS int) AS "AssignedReviewers",
+               CAST(COUNT(DISTINCT r."Id") AS int) AS "CompletedReviews",
                COALESCE(AVG(CAST(r."Score" AS DOUBLE PRECISION)), 0.0) AS "AverageScore"
         FROM papers p
         JOIN conferences c ON c."Id" = p."ConferenceId"
@@ -32,6 +33,8 @@ public sealed class DapperPaperReportQuery(ConfHubDbContext db) : IPaperReportQu
         ORDER BY "CompletedReviews" DESC, "AverageScore" DESC;
         """;
 
+    private readonly RedisCacheService? _cache = cache;
+
     /// <inheritdoc />
     public async Task<IReadOnlyList<PaperReportRow>> GetPaperReviewSummaryAsync(
         int minCompletedReviews = 0,
@@ -40,14 +43,32 @@ public sealed class DapperPaperReportQuery(ConfHubDbContext db) : IPaperReportQu
         if (minCompletedReviews < 0)
             minCompletedReviews = 0;
 
+        string? cacheKey = null;
+        if (_cache is not null)
+        {
+            cacheKey = await _cache.GetPaperReportCacheKeyAsync(minCompletedReviews, ct);
+            var cached = await _cache.GetAsync<List<PaperReportRow>>(cacheKey, ct);
+            if (cached is not null)
+                return cached;
+        }
+
+        IReadOnlyList<PaperReportRow> result;
+
         var providerName = db.Database.ProviderName;
         if (providerName is not null &&
             providerName.Contains("Npgsql", StringComparison.OrdinalIgnoreCase))
         {
-            return await ExecuteDapperQueryAsync(minCompletedReviews, ct);
+            result = await ExecuteDapperQueryAsync(minCompletedReviews, ct);
+        }
+        else
+        {
+            result = await ExecuteLinqFallbackAsync(minCompletedReviews, ct);
         }
 
-        return await ExecuteLinqFallbackAsync(minCompletedReviews, ct);
+        if (_cache is not null && cacheKey is not null)
+            await _cache.SetAsync(cacheKey, result.ToList(), ttl: RedisCacheService.DefaultTtl, ct);
+
+        return result;
     }
 
     private async Task<IReadOnlyList<PaperReportRow>> ExecuteDapperQueryAsync(

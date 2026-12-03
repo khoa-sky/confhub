@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using System;
 
 namespace ConfHub.Infrastructure;
 
@@ -61,17 +62,34 @@ public static class DependencyInjection
         services.AddScoped<IInvitationTokenService, HmacInvitationTokenService>();
         services.AddScoped<IUserAccountService, IdentityUserAccountService>();
 
+        // Redis cache-aside configuration (Chapter 4.5): lazy/disposable, safe without a live server.
+        var redisConnectionString = configuration.GetConnectionString("Redis");
+        services.AddSingleton(_ => new RedisCacheService(redisConnectionString));
+
         // Repositories & Unit of Work (Bọc EfPaperRepository bằng LoggingPaperRepository - Decorator Pattern)
-        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
-        services.AddScoped<IConferenceRepository, EfConferenceRepository>();
+        services.AddScoped<IUnitOfWork>(sp =>
+        {
+            var cache = sp.GetRequiredService<RedisCacheService>();
+            return new EfUnitOfWork(sp.GetRequiredService<ConfHubDbContext>(), cache);
+        });
+
+        services.AddScoped<IConferenceRepository>(sp =>
+        {
+            var cache = sp.GetRequiredService<RedisCacheService>();
+            return new EfConferenceRepository(sp.GetRequiredService<ConfHubDbContext>(), cache);
+        });
+
         services.AddScoped<EfPaperRepository>();
         services.AddScoped<IPaperRepository, LoggingPaperRepository>();
         services.AddScoped<IReviewAssignmentRepository, EfReviewAssignmentRepository>();
         services.AddScoped<IReviewRepository, EfReviewRepository>();
         services.AddScoped<IRefreshTokenRepository, EfRefreshTokenRepository>();
 
-        // Dapper Report Query
-        services.AddScoped<IPaperReportQuery, DapperPaperReportQuery>();
+        // Dapper Report Query with cache-aside
+        services.AddScoped<IPaperReportQuery>(sp =>
+            new DapperPaperReportQuery(
+                sp.GetRequiredService<ConfHubDbContext>(),
+                sp.GetRequiredService<RedisCacheService>()));
 
         // Design Patterns: Factory, Strategy, Observer
         services.AddScoped<EmailNotificationService>();
