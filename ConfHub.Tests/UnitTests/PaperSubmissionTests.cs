@@ -144,10 +144,11 @@ public sealed class PaperSubmissionTests
             "double-blind, security",
             "https://confhub.dthu.edu.vn/manuscripts/anonymous.pdf");
 
+        var assignment = CreateAssignment(paper.Id, reviewerId, InvitationStatus.Accepted);
         _papers.Setup(p => p.GetByIdAsync(paper.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(paper);
-        _assignments.Setup(a => a.ExistsAsync(paper.Id, reviewerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
+        _assignments.Setup(a => a.GetByPaperIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { assignment });
 
         var service = CreateService();
 
@@ -184,14 +185,64 @@ public sealed class PaperSubmissionTests
 
         _papers.Setup(p => p.GetByIdAsync(paper.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(paper);
-        _assignments.Setup(a => a.ExistsAsync(paper.Id, unassignedReviewerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+        _assignments.Setup(a => a.GetByPaperIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<ReviewAssignment>());
 
         var service = CreateService();
 
         // Act & Assert
         await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
             service.GetBlindPaperForReviewerAsync(paper.Id, unassignedReviewerId, isChair: false));
+    }
+
+    [Theory]
+    [InlineData(InvitationStatus.Pending)]
+    [InlineData(InvitationStatus.Declined)]
+    public async Task GetBlindPaperForReviewer_WhenAssignmentNotAccepted_ThrowsForbiddenAccessException(InvitationStatus status)
+    {
+        // Arrange
+        var reviewerId = Guid.NewGuid();
+        var paper = Paper.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "Dinh Le Anh Khoa",
+            "author@dthu.edu.vn",
+            "Dong Thap University",
+            "Pending Invitation Paper",
+            "Abstract content",
+            "security",
+            "https://confhub.dthu.edu.vn/manuscripts/p2.pdf");
+
+        var assignment = CreateAssignment(paper.Id, reviewerId, status);
+        _papers.Setup(p => p.GetByIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paper);
+        _assignments.Setup(a => a.GetByPaperIdAsync(paper.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { assignment });
+
+        var service = CreateService();
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            service.GetBlindPaperForReviewerAsync(paper.Id, reviewerId, isChair: false));
+    }
+
+    private static ReviewAssignment CreateAssignment(Guid paperId, Guid reviewerId, InvitationStatus status)
+    {
+        var assignment = ReviewAssignment.Create(
+            paperId,
+            reviewerId,
+            "TS. Le Hoang Nam",
+            "reviewer1@ctu.edu.vn",
+            "Can Tho University",
+            $"token-hash-{Guid.NewGuid()}",
+            DateTime.UtcNow.AddDays(7));
+
+        if (status != InvitationStatus.Pending)
+        {
+            assignment.ConsumeOneTimeInvitation(accept: status == InvitationStatus.Accepted, DateTime.UtcNow);
+        }
+
+        return assignment;
     }
 
     [Fact]
@@ -288,5 +339,30 @@ public sealed class PaperSubmissionTests
         Assert.Single(result.Items);
         Assert.All(result.Items, item => Assert.Equal(authorId, item.AuthorId));
         _papers.Verify(x => x.SearchAsync(It.IsAny<Guid?>(), It.IsAny<PaperStatus?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SearchPapers_WhenChairFiltersAndPaginates_DelegatesNormalizedQueryToRepository()
+    {
+        // Arrange
+        var conferenceId = Guid.NewGuid();
+        var paper = Paper.Create(conferenceId, Guid.NewGuid(), "Owner", "owner@example.test", "University",
+            "Paged submission", "Abstract", "paging", "https://example.test/paper.pdf");
+        _papers.Setup(x => x.SearchAsync(
+                conferenceId, PaperStatus.Submitted, "paging", 10, 5, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new[] { paper }, 12));
+
+        // Act
+        var result = await CreateService().SearchPapersAsync(
+            new GetPapersQuery(conferenceId, PaperStatus.Submitted, "paging", Page: 3, PageSize: 5));
+
+        // Assert
+        Assert.Single(result.Items);
+        Assert.Equal(12, result.TotalCount);
+        Assert.Equal(3, result.Page);
+        Assert.Equal(5, result.PageSize);
+        Assert.Equal(3, result.TotalPages);
+        _papers.Verify(x => x.SearchAsync(
+            conferenceId, PaperStatus.Submitted, "paging", 10, 5, It.IsAny<CancellationToken>()), Times.Once);
     }
 }
