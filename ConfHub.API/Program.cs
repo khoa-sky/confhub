@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
+using System.Net;
 using System.Text;
 using System.Threading.RateLimiting;
 using ConfHub.API.Middleware;
@@ -64,17 +66,11 @@ builder.Services.AddAuthorization(options =>
 });
 
 // 5b. Cấu hình ForwardedHeaders middleware với bounded trust (Chương 5.4.12)
-// Sử dụng KnownIPNetworks để hạn chế tin tưởng chỉ tới localhost loopback
-// Đây là giá trị an toàn cho Docker development; production nên cấu hình KnownIPNetworks
-// cho các IP proxy thực tế thay vì trust-all X-Forwarded-For
+// Giữ lại trust mặc định của framework (loopback) và chỉ bổ sung các proxy được cấu hình rõ ràng.
+// TUYỆT ĐỐI không được để KnownProxies VÀ KnownIPNetworks cùng rỗng: khi đó middleware tin mọi proxy.
+// Docker: đặt ForwardedHeaders__KnownProxies__0=<IP container proxy> (xem ConfigureForwardedHeaders).
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
-    // Chỉ tin tưởng localhost (127.0.0.1 và ::1) - không tin tưởng tất cả các IP
-    // Gán bitmask trực tiếp: XForwardedFor=1, XForwardedProto=2 => giá trị 3
-    options.ForwardedHeaders = (Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders)3;
-});
+    ConfigureForwardedHeaders(options, builder.Configuration));
 
 // 6. Cấu hình Rate Limiting chống Brute-force Login & Spam (Chương 5.4.11)
 builder.Services.AddRateLimiter(options =>
@@ -85,7 +81,7 @@ builder.Services.AddRateLimiter(options =>
     {
         // Sử dụng IP đã được ForwardedHeaders middleware cấu hình trust populate vào RemoteIpAddress
         // Không đọc trực tiếp X-Forwarded-For (spoofable) - hãy tin vào middleware đã xử lý
-        // Với KnownIPNetworks chỉ giới hạn localhost, IP spoofable từ header sẽ bị bỏ qua
+        // Với bounded trust (loopback + proxy cấu hình rõ), IP spoofable từ header sẽ bị bỏ qua
         var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter(
             ipAddress,
@@ -166,14 +162,12 @@ if (autoMigrate)
 }
 
 // Thứ tự Middleware chuẩn (Chương 4.5 & 5.2.10)
+// ForwardedHeaders phải chạy ĐẦU TIÊN để Serilog logging và Rate Limiter đều thấy
+// Connection.RemoteIpAddress đã được resolve từ các proxy được tin tưởng (bounded trust).
+app.UseForwardedHeaders();
 app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-
-// Sử dụng ForwardedHeaders middleware TRƯỚC rate limiter để Connection.RemoteIpAddress
-// đã được populate bởi trusted proxies (chỉ KnownIPNetworks localhost, không trust-all)
-// IP spoofable từ X-Forwarded-For sẽ bị middleware loại bỏ ngoài loopback
-app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -199,5 +193,41 @@ app.MapControllers();
 
 app.Run();
 
-// Partial Program class cho phép WebApplicationFactory truy cập từ project ConfHub.Tests (Chương 6.2.3).
-public partial class Program;
+/// <summary>
+/// Entry point của API; partial để WebApplicationFactory truy cập từ project ConfHub.Tests (Chương 6.2.3).
+/// </summary>
+public partial class Program
+{
+    /// <summary>
+    /// Cấu hình bounded trust cho ForwardedHeaders: giữ trust mặc định của framework (loopback),
+    /// bổ sung loopback IPv4 và parse an toàn danh sách proxy được cấu hình.
+    /// Giá trị không hợp lệ sẽ ném ngoại lệ (fail-closed) thay vì âm thầm mở rộng vùng tin cậy.
+    /// Docker dùng env var ForwardedHeaders__KnownProxies__0 = IP của container proxy
+    /// (ký hiệu __ trong env tương ứng với : trong IConfiguration).
+    /// </summary>
+    public static void ConfigureForwardedHeaders(ForwardedHeadersOptions options, IConfiguration configuration)
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+        if (!options.KnownProxies.Contains(IPAddress.Loopback))
+        {
+            options.KnownProxies.Add(IPAddress.Loopback);
+        }
+
+        var configuredProxies = configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>();
+
+        foreach (var configuredProxy in configuredProxies ?? [])
+        {
+            if (!IPAddress.TryParse(configuredProxy, out var proxyAddress))
+            {
+                throw new InvalidOperationException(
+                    $"Invalid IP address configured in ForwardedHeaders:KnownProxies: '{configuredProxy}'.");
+            }
+
+            if (!options.KnownProxies.Contains(proxyAddress))
+            {
+                options.KnownProxies.Add(proxyAddress);
+            }
+        }
+    }
+}
