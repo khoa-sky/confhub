@@ -1,28 +1,65 @@
 services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: confhub-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: confhub-frontend
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
   api:
     build:
       context: .
       dockerfile: ConfHub.API/Dockerfile
-    ports:
-      - "8080:8080"
-    env_file: .env
+    container_name: confhub-api
+    expose:
+      - "8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: "http://+:8080"
       Database__AutoMigrate: "true"
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=confhub;Username=postgres;Password=${DB_PASSWORD:-secret}"
+      ConnectionStrings__Redis: "redis:6379"
+      Redis__Configuration: "redis:6379"
       JwtSettings__Secret: "${JWT_SECRET:-ConfHub_Default_Dev_Jwt_Secret_Key_At_Least_32_Bytes_Long_2026!}"
       InvitationSettings__Secret: "${INVITATION_SECRET:-ConfHub_Default_Dev_Invitation_Hmac_Secret_Key_32_Bytes_2026!}"
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
-      interval: 30s
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
       timeout: 5s
-      retries: 3
+      retries: 5
 
   postgres:
     image: postgres:16-alpine
+    container_name: confhub-postgres
     environment:
       POSTGRES_DB: confhub
       POSTGRES_USER: postgres
@@ -37,5 +74,19 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: confhub-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   postgres_data:
+  redis_data:

@@ -14,12 +14,12 @@ namespace ConfHub.API.Controllers;
 public sealed class CreateConferenceRequest
 {
     /// <summary>Short acronym of the conference (e.g., "DTHU-ICCS 2026").</summary>
-    [Required(ErrorMessage = "Mã viết tắt hội nghị không được để trống.")]
+    [Required(ErrorMessage = "Conference acronym is required.")]
     [StringLength(50)]
     public string Acronym { get; init; } = string.Empty;
 
     /// <summary>Full conference name.</summary>
-    [Required(ErrorMessage = "Tên hội nghị không được để trống.")]
+    [Required(ErrorMessage = "Conference name is required.")]
     [StringLength(250)]
     public string Name { get; init; } = string.Empty;
 
@@ -40,12 +40,12 @@ public sealed class SubmitPaperRequest
     public Guid ConferenceId { get; init; }
 
     /// <summary>Paper title.</summary>
-    [Required(ErrorMessage = "Tiêu đề bài báo không được để trống.")]
+    [Required(ErrorMessage = "Paper title is required.")]
     [StringLength(300)]
     public string Title { get; init; } = string.Empty;
 
     /// <summary>Scientific abstract.</summary>
-    [Required(ErrorMessage = "Tóm tắt bài báo không được để trống.")]
+    [Required(ErrorMessage = "Paper abstract is required.")]
     [StringLength(4000)]
     public string Abstract { get; init; } = string.Empty;
 
@@ -62,12 +62,12 @@ public sealed class SubmitPaperRequest
 public sealed class UpdatePaperRequest
 {
     /// <summary>Updated paper title.</summary>
-    [Required(ErrorMessage = "Tiêu đề bài báo không được để trống.")]
+    [Required(ErrorMessage = "Paper title is required.")]
     [StringLength(300)]
     public string Title { get; init; } = string.Empty;
 
     /// <summary>Updated scientific abstract.</summary>
-    [Required(ErrorMessage = "Tóm tắt bài báo không được để trống.")]
+    [Required(ErrorMessage = "Paper abstract is required.")]
     [StringLength(4000)]
     public string Abstract { get; init; } = string.Empty;
 
@@ -114,7 +114,7 @@ public sealed class PapersController(PaperService paperService) : ControllerBase
     /// Searches and paginates submitted papers using IQueryable filter -> order -> skip/take.
     /// </summary>
     [HttpGet]
-    [Authorize]
+    [Authorize(Roles = $"{Roles.Author},{Roles.Chair}")]
     [ProducesResponseType(typeof(PagedResult<PaperDetailDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<PaperDetailDto>>> GetAll(
         [FromQuery] Guid? conferenceId,
@@ -124,7 +124,7 @@ public sealed class PapersController(PaperService paperService) : ControllerBase
         [FromQuery] int pageSize = 10,
         CancellationToken ct = default) =>
         Ok(await paperService.SearchPapersAsync(
-            new GetPapersQuery(conferenceId, status, search, page, pageSize),
+            new GetPapersQuery(conferenceId, status, search, page, pageSize, User.IsInRole(Roles.Chair) ? null : GetCurrentUserId()),
             ct));
 
     /// <summary>

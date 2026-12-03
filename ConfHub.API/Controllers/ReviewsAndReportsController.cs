@@ -13,11 +13,11 @@ namespace ConfHub.API.Controllers;
 public sealed class SubmitReviewRequest
 {
     /// <summary>Numeric score from 1 (Strong Reject) to 5 (Strong Accept).</summary>
-    [Range(1, 5, ErrorMessage = "Điểm phản biện phải nằm trong khoảng từ 1 đến 5.")]
+    [Range(1, 5, ErrorMessage = "Review score must be between 1 and 5.")]
     public int Score { get; init; }
 
     /// <summary>Constructive feedback shared anonymously with the paper author.</summary>
-    [Required(ErrorMessage = "Nhận xét dành cho tác giả không được để trống.")]
+    [Required(ErrorMessage = "CommentsForAuthor cannot be empty.")]
     [StringLength(4000)]
     public string CommentsForAuthor { get; init; } = string.Empty;
 
@@ -27,7 +27,7 @@ public sealed class SubmitReviewRequest
 }
 
 /// <summary>
-/// Endpoints for submitting and viewing blind peer reviews (Member 5 - Topic 19).
+/// Endpoints for submitting and viewing blind peer reviews (OOP-4 - Topic 19).
 /// </summary>
 [ApiController]
 [Route("api/papers/{paperId:guid}/reviews")]
@@ -90,7 +90,7 @@ public sealed class ReviewsController(ReviewService reviewService) : ControllerB
 }
 
 /// <summary>
-/// Endpoints for conference reporting using Dapper parameterized SQL and Strategy Pattern export (Member 5 - Chapter 4.2 &amp; 2.2).
+/// Endpoints for conference reporting using Dapper parameterized SQL and Strategy Pattern export (OOP-4 - Chapter 4.2 &amp; 2.2).
 /// </summary>
 [ApiController]
 [Route("api/reports")]

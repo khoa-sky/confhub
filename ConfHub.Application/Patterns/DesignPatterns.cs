@@ -70,7 +70,7 @@ public sealed class NotificationServiceFactory(
         NotificationChannel.Email => emailService,
         NotificationChannel.Console => consoleService,
         NotificationChannel.Slack => slackService,
-        _ => throw new ArgumentOutOfRangeException(nameof(channel), $"Kênh thông báo '{channel}' chưa được hỗ trợ.")
+        _ => throw new ArgumentOutOfRangeException(nameof(channel), $"Notification channel '{channel}' is not supported.")
     };
 }
 
@@ -94,7 +94,8 @@ public sealed class CsvReportExportStrategy : IReportExportStrategy
         {
             var escapedTitle = r.Title.Replace("\"", "\"\"");
             var escapedAff = r.AuthorAffiliation.Replace("\"", "\"\"");
-            sb.AppendLine($"{r.PaperId},\"{escapedTitle}\",{r.ConferenceAcronym},\"{escapedAff}\",{r.Status},{r.AssignedReviewers},{r.CompletedReviews},{r.AverageScore:F2}");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture,
+                $"{r.PaperId},\"{escapedTitle}\",{r.ConferenceAcronym},\"{escapedAff}\",{r.Status},{r.AssignedReviewers},{r.CompletedReviews},{r.AverageScore:F2}");
         }
         return sb.ToString().TrimEnd();
     }
@@ -105,7 +106,11 @@ public sealed class CsvReportExportStrategy : IReportExportStrategy
 /// </summary>
 public sealed class JsonReportExportStrategy : IReportExportStrategy
 {
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true
+    };
 
     /// <inheritdoc />
     public string FormatName => "JSON";
@@ -127,7 +132,7 @@ public sealed class AuditLogReviewObserver(ILogger<AuditLogReviewObserver> logge
     public Task OnReviewSubmittedAsync(Paper paper, Review review, int totalReviewsForPaper, CancellationToken ct = default)
     {
         logger.LogInformation(
-            "[OBSERVER-AUDIT] Bài báo {PaperId} ('{Title}') nhận phản biện #{ReviewCount}/2 với điểm {Score}/5. Trạng thái hiện tại: {Status}",
+            "[OBSERVER-AUDIT] Paper {PaperId} ('{Title}') received review #{ReviewCount}/2 with score {Score}/5. Current status: {Status}",
             paper.Id, paper.Title, totalReviewsForPaper, review.Score, paper.Status);
         return Task.CompletedTask;
     }
@@ -146,8 +151,8 @@ public sealed class AuthorDecisionEmailObserver(INotificationServiceFactory noti
             var emailNotifier = notificationFactory.Create(NotificationChannel.Email);
             await emailNotifier.SendAsync(
                 paper.AuthorEmail,
-                $"[ConfHub] Kết quả phản biện bài báo: {paper.Title}",
-                $"Bài báo '{paper.Title}' của bạn đã hoàn tất đủ {totalReviewsForPaper} lượt phản biện kín. Kết quả cuối cùng: {paper.Status}.",
+                $"[ConfHub] Final Peer Review Decision for Paper: {paper.Title}",
+                $"Your paper '{paper.Title}' has completed {totalReviewsForPaper} blind peer reviews. Final decision: {paper.Status}.",
                 ct);
         }
     }
