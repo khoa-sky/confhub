@@ -1,21 +1,18 @@
 window.registerSrsSection({
   id: "s14",
   code: "14",
-  title: "Rủi ro & câu hỏi mở",
-  heading: "14. Rủi ro, giả định & câu hỏi mở",
+  title: "Rủi ro & chính sách",
+  heading: "14. Quản trị rủi ro & các điểm cần chốt khi nghiệm thu",
   file: "14-rui-ro.js",
   html: `
 <div class="tw">
   <table>
-    <tr><th>Loại</th><th>Nội dung</th><th>Đề xuất xử lý</th></tr>
-    <tr><td>Rủi ro</td><td>Xung đột Git ở file dùng chung (<code>EfRepositories.cs</code>, <code>DesignPatterns.cs</code>, <code>DependencyInjection.cs</code>).</td><td>Chia vùng theo lớp/regions, merge <code>main</code> hằng ngày.</td></tr>
-    <tr><td>Rủi ro</td><td>FE chờ BE trong tuần 2.</td><td>Dùng MSW 3 mock theo contract Swagger.</td></tr>
-    <tr><td>Rủi ro</td><td>Tích hợp muộn dồn vào tuần 3 sát hạn cuối tháng 12.</td><td>Merge sớm; chạy full compose từ cuối tuần 2.</td></tr>
-    <tr><td>Câu hỏi mở</td><td>Quy tắc chốt <code>Accepted</code>/<code>Rejected</code> (ngưỡng điểm, xử lý khi hai điểm lệch nhau) chưa được nêu.</td><td>Nhóm thống nhất và ghi vào BR-06 trước khi viết test.</td></tr>
-    <tr><td>Câu hỏi mở</td><td>Reviewer Decline có giải phóng suất trong giới hạn 2 phản biện không? Thời hạn hiệu lực của link mời?</td><td>Đề xuất: Decline giải phóng suất; hạn link cấu hình được.</td></tr>
-    <tr><td>Câu hỏi mở</td><td>Người dùng tự đăng ký có được chọn vai trò Reviewer/Chair không?</td><td>Đề xuất: đăng ký mặc định Author; Reviewer/Chair do seed hoặc Chair cấp.</td></tr>
+    <tr><th>Loại</th><th>Nội dung</th><th>Cách kiểm soát cho nhóm 4 người</th></tr>
+    <tr><td>Rủi ro Git</td><td>Xung đột khi 4 người cùng sửa <code>EfRepositories.cs</code>, <code>DesignPatterns.cs</code> hoặc <code>00-tien-do.js</code>.</td><td>Chia luồng dọc rõ ràng; trong <code>00-tien-do.js</code> tách riêng 4 khối (<code>Khoa</code>, <code>Kiệt</code>, <code>Kiên</code>, <code>Thái</code>), ai chỉ sửa khối người đó.</td></tr>
+    <tr><td>Rủi ro CI / Coverage</td><td>Code Coverage hiện tại trên baseline <code>a0d970e</code> là <code>40,97%</code> (dưới ngưỡng gate CI <code>≥ 55%</code>).</td><td>Cả 4 thành viên cùng viết thêm Unit Test cho Service/Domain thuộc luồng mình trước khi bật xác nhận hosted CI xanh.</td></tr>
+    <tr><td>Chính sách cần chốt</td><td>Chính sách đăng ký public với vai trò <code>Chair</code> &amp; đồng bộ phiên bản thư viện Frontend với tài liệu mô tả.</td><td>Team Lead (<code>Khoa</code>) chốt rõ hành vi, ghi vào tài liệu/test mà không phá vỡ hợp đồng API 24 endpoints.</td></tr>
   </table>
 </div>
-<p class="meta">Nguồn: <i>PHUONG_AN_VUA_PHAI_DAY_DU.md</i> (v2.0). Các mục “đề xuất” và “tham chiếu” là bổ sung của BA, cần nhóm xác nhận.</p>
+<p class="meta">Tham chiếu điều phối nhóm: <code>docs/HUONG_DAN_VA_PHAN_CONG.md</code> và <code>docs/KIEM_THU_VA_MINH_CHUNG.md</code>.</p>
 `
 });

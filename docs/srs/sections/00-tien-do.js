@@ -1,303 +1,262 @@
 (function () {
-  // Cập nhật status/label/evidence và revision riêng task khi có kết quả mới.
-  // done là hoàn thành mốc trong title; xong trên nhánh không đồng nghĩa đã nghiệm thu.
-  const tasks = [
-  {
-    "id": "domain-audit",
-    "owner": "OOP-1",
-    "title": "Rà soát Domain, seeder, kiến trúc và ProblemDetails",
-    "status": "done",
-    "label": "Đã kiểm tra trên nhánh",
-    "evidence": "Agent báo 24/24 test; coverage riêng nhánh 46,09% chưa đạt 55%. Không sửa code mới.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "auth-paper",
-    "owner": "OOP-2",
-    "title": "Hoàn thiện auth/paper và quyền Blind View trên nhánh",
-    "status": "done",
-    "label": "Xong trên nhánh",
-    "evidence": "973a395 · 52/52 test trên nhánh; chỉ assignment Accepted được xem Blind View.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "assign-tests",
-    "owner": "OOP-3",
-    "title": "Kiểm chứng COI, tối đa 2 reviewer và lời mời một lần",
-    "status": "done",
-    "label": "Xong trên nhánh",
-    "evidence": "667f4a5 · 11 test riêng; 35/35 test toàn nhánh.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "review-tests",
-    "owner": "OOP-4",
-    "title": "Kiểm chứng điểm, chốt kết quả, privacy, Observer và Strategy",
-    "status": "done",
-    "label": "Xong trên nhánh",
-    "evidence": "f472a6a · thêm 7 test; bộ test trên nhánh 35/35 đạt.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "security",
-    "owner": "BE-1",
-    "title": "Hoàn thiện crypto, me/logout, rate limit và proxy tin cậy",
-    "status": "done",
-    "label": "Đã kiểm chứng trên baseline riêng",
-    "evidence": "3d2b76f · sửa trust-all, chỉ thêm proxy cấu hình hợp lệ, chống spoofing; 6 test proxy đạt. Bản ghép 1094c2a: .NET 93/93. HTTP thật: login/me 200 đúng user, logout 204, refresh đã revoke trả 401. Nginx IP được chỉ định qua Compose. Chưa merge main.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "data",
-    "owner": "BE-2",
-    "title": "Kiểm chứng PostgreSQL migration, repository và seed trên bản tích hợp",
-    "status": "done",
-    "label": "Đạt mức bản nền nội bộ",
-    "evidence": "df2eda9 đã ghép vào 1094c2a. PostgreSQL16 + migration/seed khởi động API healthy; Newman/E2E đọc/ghi bài, assignment, reviews và reports thành công. Live Dapper PG16 1/1 đạt; không xóa DB demo.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "dapper",
-    "owner": "BE-2",
-    "title": "Sửa Dapper COUNT Int64/Int32 và kiểm thử PostgreSQL thật",
-    "status": "done",
-    "label": "Đã kiểm chứng trên baseline cuối",
-    "evidence": "df2eda9 + baseline 1094c2a: Dapper PG16 live 1/1 đạt, Newman 24/24 và E2E 1/1 đạt. Report/CSV/JSON đều 200, không còn lỗi COUNT bigint/int.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "redis",
-    "owner": "BE-2",
-    "title": "Hoàn thiện cache-aside cho đúng 2 API hội nghị và báo cáo",
-    "status": "done",
-    "label": "Đã kiểm chứng trên baseline cuối",
-    "evidence": "df2eda9 + 1094c2a: live Redis 4/4 đạt; cache-aside đúng hai API, TTL 1800 giây, invalidation sau DB commit; API hội nghị miss rồi hit (keyspace_hits 51→52), report generation 15→23 sau thay đổi. Cache vắng không làm fail health.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "docker",
-    "owner": "BE-3",
-    "title": "Chạy đủ 5 container healthy và UI/Swagger/Health qua Nginx",
-    "status": "done",
-    "label": "5/5 healthy trên bản nền",
-    "evidence": "03/12: baseline 1094c2a chạy bằng project confhub-be3 tại localhost:8080, đủ API/frontend/Nginx/PostgreSQL/Redis healthy. Proxy API tin đúng IP Nginx qua TRUSTED_PROXY_IP; giữ nguyên volumes. Đây là kết quả kiểm tra, không giám sát liên tục.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "ci-config",
-    "owner": "BE-3",
-    "title": "Hoàn thiện cấu hình CI, Postman và hướng dẫn tái hiện",
-    "status": "done",
-    "label": "Xong trên nhánh",
-    "evidence": "4fbe4ce · actionlint đạt; gate coverage/E2E giữ lỗi thực. Chưa xác nhận hosted CI xanh.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "newman",
-    "owner": "BE-3",
-    "title": "Chạy Newman toàn luồng đạt đủ assertion",
-    "status": "done",
-    "label": "24/24 đạt trên baseline cuối",
-    "evidence": "1094c2a: Newman 23 requests, 24 assertions, 0 lỗi, exit 0; COI/max2, link replay, privacy, tự chốt Accepted, report và CSV/JSON đều đạt. Sau đó smoke me/logout/revoked refresh đạt.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "fe-core",
-    "owner": "FE-1",
-    "title": "Hoàn thiện auth/core, guards, proxy và frontend Docker build",
-    "status": "done",
-    "label": "Xong trên nhánh",
-    "evidence": "03/12: 0b96744 hòa giải main và conflict .dockerignore bằng hợp các ignore. Lint/typecheck, 19/19 Vitest, production/Docker build đạt trên FE-1. Đã ghép vào baseline-integration-20261203, chưa merge main.",
-    "revision": "2026-12-03-r1"
-  },
-  {
-    "id": "fe-stack",
-    "owner": "FE-1",
-    "title": "Thống nhất phiên bản frontend với tài liệu phạm vi",
-    "status": "pending",
-    "label": "Chưa chốt",
-    "evidence": "Vite/Router/Zod/MSW lệch stack đã chốt; cần quyết định trước khi nâng major.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "fe-papers",
-    "owner": "FE-2",
-    "title": "Tích hợp FE-1 và kiểm chứng conferences/papers CRUD, lọc/phân trang",
-    "status": "done",
-    "label": "Đã đồng bộ và kiểm tra trên nhánh",
-    "evidence": "03/12: fast-forward local main fe1da12 vào FE-2 không conflict; working tree sạch. Typecheck, lint riêng/toàn FE, papers 2/2, Vitest toàn nhánh 9/9 và production build đạt. Không cần sửa code hoặc tạo commit mới; E2E bản ghép vẫn chờ kiểm chứng.",
-    "revision": "2026-12-03-r1"
-  },
-  {
-    "id": "fe-invite",
-    "owner": "FE-3",
-    "title": "Kiểm chứng UI phân công, copy link, accept/decline và lỗi 400/409",
-    "status": "done",
-    "label": "Xong trên nhánh",
-    "evidence": "191c65d · 6/6 test riêng, 13/13 toàn nhánh; typecheck/ESLint đạt. Chưa nghiệm thu riêng FE-3 với API thật.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "fe-review",
-    "owner": "FE-4",
-    "title": "Kiểm chứng Blind View, gửi điểm, reports và tải file bằng test",
-    "status": "done",
-    "label": "Xong trên nhánh",
-    "evidence": "705717e · 4/4 test riêng, 12/12 toàn nhánh; typecheck/ESLint đạt. Chưa chứng minh export API thật đạt.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "e2e",
-    "owner": "FE-4 + BE-3",
-    "title": "Chạy trọn kịch bản Playwright với API thật",
-    "status": "done",
-    "label": "1/1 đạt trên baseline cuối",
-    "evidence": "1094c2a: Playwright live localhost:8080 đạt 1/1 trong 11 giây sau proxy BE-1; COI/max2, invitation replay, Blind View, 2 review, Accepted và tải CSV/JSON đều đạt.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "coverage",
-    "owner": "OOP + BE",
-    "title": "Đạt coverage ít nhất 55% trên baseline tích hợp",
-    "status": "blocked",
-    "label": "40,97% — đợt tiếp theo",
-    "evidence": "1094c2a Release: .NET 93/93 đạt; Cobertura root 1364/3329 dòng = 40,97%. Chưa đạt 55%. Người dùng duyệt bản nền nội bộ trước, để nâng coverage ở đợt 4 người tiếp theo; giữ nguyên gate CI.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "integration",
-    "owner": "Lead",
-    "title": "Review và tích hợp các commit đã xác minh vào main",
-    "status": "pending",
-    "label": "Baseline sẵn sàng, chưa merge main",
-    "evidence": "khoa-sky/baseline-integration-20261203 tại 1094c2a đã ghép feature và hòa giải conflict test auth giữ đủ 15 test, tổng 93 test backend đạt. Chưa merge hoặc push main; chờ Lead duyệt mốc nền và giao đợt tiếp.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "regression",
-    "owner": "Cả nhóm",
-    "title": "Chạy toàn bộ kiểm tra cuối trên cùng baseline",
-    "status": "pending",
-    "label": "Baseline đạt; chưa đủ DoD cuối",
-    "evidence": "1094c2a: Release .NET 93/93, live Dapper/Redis 5/5, frontend lint/typecheck/Vitest 26/26/build, Newman 24/24, E2E 1/1 đều đạt. Chưa đủ nghiệm thu cuối vì coverage 40,97% <55%, Lighthouse/hồ sơ/hosted CI còn lại.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "ci-green",
-    "owner": "BE-3",
-    "title": "Xác nhận GitHub Actions xanh trên bản tích hợp",
-    "status": "pending",
-    "label": "Chưa xác nhận",
-    "evidence": "Có workflow; chưa có minh chứng hosted CI xanh, không bỏ qua gate lỗi.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "privacy",
-    "owner": "OOP + BE + FE",
-    "title": "Nghiệm thu phân quyền, token, blind privacy và ProblemDetails qua HTTP",
-    "status": "pending",
-    "label": "Cần hồi quy",
-    "evidence": "Kiểm tra JWT/refresh/replay, Author/Reviewer/Chair, IDOR, confidential comments, 400/401/403/404/409/429.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "chair-policy",
-    "owner": "Lead + BE-1 + OOP-2",
-    "title": "Chốt chính sách đăng ký public với vai trò Chair",
-    "status": "pending",
-    "label": "Cần quyết định",
-    "evidence": "Ghi rõ chính sách và kiểm thử; không tự đổi hợp đồng API.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "responsive",
-    "owner": "FE-4 + FE-1",
-    "title": "Kiểm tra desktop/mobile, accessibility và Lighthouse",
-    "status": "pending",
-    "label": "Chưa có minh chứng",
-    "evidence": "Chưa đo Lighthouse; cần ảnh và kết quả trên bản tích hợp.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "docs",
-    "owner": "Lead + cả nhóm",
-    "title": "Đồng bộ README, API contract, SRS và hướng dẫn chạy",
-    "status": "pending",
-    "label": "Chưa hoàn tất",
-    "evidence": "Sửa thông tin/link lỗi thời theo hành vi cuối cùng.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "evidence",
-    "owner": "Cả nhóm",
-    "title": "Thu thập minh chứng cho 3 môn",
-    "status": "pending",
-    "label": "Chưa đủ",
-    "evidence": "Git, tests/coverage, Docker/Swagger/Redis, Newman/CI, responsive/Blind View/E2E/Lighthouse.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "reports",
-    "owner": "Cả nhóm",
-    "title": "Hoàn thiện báo cáo IN4211/IN4533/IN4529 và đóng góp cá nhân",
-    "status": "pending",
-    "label": "Chưa hoàn tất",
-    "evidence": "Nội dung, kết quả kiểm thử và minh chứng tương ứng từng môn.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "demo",
-    "owner": "Cả nhóm",
-    "title": "Demo toàn luồng 5–10 phút trên môi trường khởi tạo mới",
-    "status": "pending",
-    "label": "Chưa nghiệm thu",
-    "evidence": "Nộp bài → COI/max2 → lời mời một lần → 2 review → tự chốt → reports/CSV/JSON.",
-    "revision": "2026-12-02-r1"
-  },
-  {
-    "id": "tracking",
-    "owner": "Lead",
-    "title": "Duy trì todo dự án, theo ngày và nhật ký tại index",
-    "status": "done",
-    "label": "Đã cập nhật bản bàn giao",
-    "evidence": "Index có 30 việc dự án, ngày 02/12 và 12 việc ngày 03/12. Lưu commit/test/blocker, phân biệt bản nền nội bộ và DoD cuối; đã kiểm tra checkbox đồng bộ/persistence/reset/không đếm lặp. Quy tắc cập nhật nằm trong AGENTS.md.",
-    "revision": "2026-12-03-final"
-  },
-  {
-    "id": "baseline-ready",
-    "owner": "Lead + các vai trò",
-    "title": "Chốt bản nền tối thiểu đã kiểm thử để Lead chuẩn bị merge main",
-    "status": "done",
-    "label": "Sẵn sàng bàn giao",
-    "evidence": "Baseline 1094c2a: .NET 93/93, FE 26/26 + lint/typecheck/build, live DB/cache 5/5, Newman 24/24, E2E 1/1 và 5 container healthy. Toàn bộ sửa dùng model free (đổi Nemotron sang Hy4 khi review chưa đạt); không cần Codex/Anti worker. Coverage 40,97%, Lighthouse/báo cáo/hosted CI dành đợt sau. Không merge main.",
-    "revision": "2026-12-03-final"
-  }
-];
-  const days = [{
-    date: "2026-12-03",
-    title: "Hôm nay · 03/12/2026",
-    objective: "Chốt bản nền chạy được: BE-1 sửa auth/proxy; BE-2 xác minh Dapper/Redis; FE-1 xử lý conflict; FE-2 đồng bộ nền; kiểm thử bản tích hợp riêng, chưa merge main. Coverage/Lighthouse/hồ sơ hoàn thiện ở đợt sau.",
-    taskIds: ["security","data","dapper","redis","fe-core","fe-papers","docker","newman","e2e","regression","tracking","baseline-ready"]
-  }, {
-    date: "2026-12-02",
-    title: "Kế hoạch · 02/12/2026",
-    objective: "Kiểm chứng baseline, sửa lỗi chặn demo, hoàn thiện Redis/Dapper và chuẩn bị tích hợp.",
-    taskIds: ["domain-audit","auth-paper","assign-tests","review-tests","security","data","dapper","redis","docker","ci-config","newman","fe-core","fe-stack","fe-papers","fe-invite","fe-review","e2e","coverage","integration","tracking"]
-  }];
-  const updatedAt = "03/12/2026 11:06 (UTC+7)";
+  // ============================================================================
+  // HƯỚNG DẪN DÀNH CHO 4 THÀNH VIÊN KHI CẬP NHẬT TIẾN ĐỘ:
+  // 1. Chỉ sửa bên trong KHỐI TÊN CỦA BẠN (Khoa / Kiệt / Kiên / Thái) để 0% xung đột Git.
+  // 2. Đổi "status" ("pending" | "in_progress" | "blocked" | "done"), "label", "evidence".
+  // 3. BẮT BUỘC tăng chuỗi "revision" của task vừa sửa (VD "2026-12-03-r1" -> "2026-12-04-r1")
+  //    thì trình duyệt mới tự cập nhật lại dấu tick nguồn.
+  // 4. Ghi thêm 1 dòng ngắn vào mảng nhật ký cá nhân (<ten>Logs) ngay dưới khối của bạn.
+  // ============================================================================
+
+  // ==================== KHỐI 1: ĐINH LÊ ANH KHOA (TEAM LEAD) ====================
+  const khoaTasks = [
+    {
+      "id": "khoa-oop",
+      "owner": "Khoa",
+      "course": "IN4211",
+      "title": "[IN4211] Rà soát Domain, DbSeeder, ProblemDetails, chính sách Chair & thêm Unit Test nâng Coverage ≥ 55%",
+      "status": "pending",
+      "label": "Đang mở trên main",
+      "evidence": "Baseline a0d970e đạt 93/93 test, NotImplementedException = 0, nhưng tổng Coverage mới 40,97% (< 55%) và cần chốt chính sách đăng ký public vai trò Chair.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "khoa-be",
+      "owner": "Khoa",
+      "course": "IN4533",
+      "title": "[IN4533] Hồi quy HTTP bảo mật Argon2id, JWT Rotation/Revoke, /auth/me, /auth/logout, Rate Limit & Proxy",
+      "status": "pending",
+      "label": "Cần nghiệm thu cuối",
+      "evidence": "Baseline a0d970e đã ghép fix ForwardedHeaders tin cậy theo IP và test me/logout; cần chạy hồi quy cuối (401/403/429) trên bản tích hợp 4 người.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "khoa-fe",
+      "owner": "Khoa",
+      "course": "IN4529",
+      "title": "[IN4529] Chốt phiên bản stack FE, rà soát khung app/shared, Guards, màn /login & /register, đo Lighthouse",
+      "status": "pending",
+      "label": "Cần chốt & đo Lighthouse",
+      "evidence": "FE-1 đã pass 19/19 Vitest & Docker build trên baseline; còn cần thống nhất mô tả phiên bản package.json và đo Lighthouse tại localhost:8080.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "khoa-report",
+      "owner": "Khoa",
+      "course": "3 Môn",
+      "title": "[3 Môn] Điều phối merge --no-ff, chụp 3 ảnh (git_fork, swagger, lighthouse), ghép 3 Báo cáo Word & dẫn Demo",
+      "status": "pending",
+      "label": "Chờ kết quả 4 luồng",
+      "evidence": "Chụp IN4211_01_git_fork.png, IN4533_02_swagger.png, IN4529_04_lighthouse.png vào docs/minh-chung/; tổng hợp báo cáo và dẫn dắt Demo 5–10 phút.",
+      "revision": "2026-12-03-r1"
+    }
+  ];
+
+  const khoaLogs = [
+    "03/12: Hợp nhất baseline a0d970e vào local main (0% conflict); chuẩn hóa bộ docs và chia 4 luồng dọc 3 môn cho 4 thành viên."
+  ];
+  // ==================== HẾT KHỐI 1 (KHOA) ====================
+
+
+  // ==================== KHỐI 2: NGUYỄN HOÀNG THÁI KIỆT ====================
+  const kietTasks = [
+    {
+      "id": "kiet-oop",
+      "owner": "Kiệt",
+      "course": "IN4211",
+      "title": "[IN4211] Kiểm chứng PaperService (CRUD, lọc/phân trang, chống IDOR 403), Decorator & thêm Unit Test nâng Coverage",
+      "status": "pending",
+      "label": "Sẵn sàng nhận việc",
+      "evidence": "Luồng Paper & LoggingPaperRepository đã hợp nhất tại a0d970e; cần bổ sung Unit Test các nhánh biên để kéo Coverage toàn dự án vượt 55%.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "kiet-be",
+      "owner": "Kiệt",
+      "course": "IN4533",
+      "title": "[IN4533] Kiểm chứng ConfHubDbContext, Migrations, Ef*Repository & khởi tạo PostgreSQL 16 trắng mới hoàn toàn",
+      "status": "pending",
+      "label": "Cần kiểm chứng DB trắng",
+      "evidence": "Cần xác nhận quy trình xóa sạch volume khởi tạo lại từ đầu (migrate + idempotent seed) chạy trơn tru 100% trước ngày Demo.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "kiet-fe",
+      "owner": "Kiệt",
+      "course": "IN4529",
+      "title": "[IN4529] Kiểm chứng 2 màn /conferences & /papers với API thật, bổ sung Vitest Paper & kiểm tra Responsive",
+      "status": "pending",
+      "label": "Sẵn sàng nhận việc",
+      "evidence": "Đã đồng bộ sạch trên baseline; cần kiểm chứng đầy đủ thao tác nộp/sửa/xóa/lọc bài trên UI localhost:8080 và kiểm tra Desktop/Mobile.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "kiet-report",
+      "owner": "Kiệt",
+      "course": "3 Môn",
+      "title": "[3 Môn] Chụp 3 ảnh (dotnet_test, docker_ps, responsive) & viết phần Hội nghị/Bài báo/DB cho 3 Báo cáo Word",
+      "status": "pending",
+      "label": "Chưa thu minh chứng",
+      "evidence": "Chụp IN4211_02_dotnet_test.png, IN4533_01_docker_ps.png, IN4529_01_responsive.png vào docs/minh-chung/ và hoàn thiện nội dung báo cáo 3 môn.",
+      "revision": "2026-12-03-r1"
+    }
+  ];
+
+  const kietLogs = [
+    "03/12: Đã phân giao Luồng 2 (Hội nghị, Bài báo, Decorator, EF Core PG16 & UI Papers/Responsive) trên nền main a0d970e."
+  ];
+  // ==================== HẾT KHỐI 2 (KIỆT) ====================
+
+
+  // ==================== KHỐI 3: NGUYỄN TRUNG KIÊN ====================
+  const kienTasks = [
+    {
+      "id": "kien-oop",
+      "owner": "Kiên",
+      "course": "IN4211",
+      "title": "[IN4211] Kiểm chứng ReviewAssignmentService (COI 400, max 2 PB 409, link 1 lần), Factory & thêm Unit Test nâng Coverage",
+      "status": "pending",
+      "label": "Sẵn sàng nhận việc",
+      "evidence": "Luồng phân công & NotificationServiceFactory đã hợp nhất tại a0d970e; cần bổ sung Unit Test phủ thêm nhánh lỗi/factory để góp phần đạt Coverage ≥ 55%.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "kien-be",
+      "owner": "Kiên",
+      "course": "IN4533",
+      "title": "[IN4533] Kiểm chứng HMAC Token, UsersController, Docker/Nginx, chạy Newman 24/24 & xác nhận GitHub Actions CI xanh",
+      "status": "pending",
+      "label": "Chờ xác nhận hosted CI xanh",
+      "evidence": "Local Docker 5/5 healthy và Newman 24/24 đã đạt ở baseline; cần xác nhận hosted GitHub Actions CI xanh hoàn toàn sau khi đủ Coverage ≥ 55%.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "kien-fe",
+      "owner": "Kiên",
+      "course": "IN4529",
+      "title": "[IN4529] Kiểm chứng 2 màn /papers/:id/assign & /invitations/respond với API thật (400 COI, 409 replay) & Vitest",
+      "status": "pending",
+      "label": "Cần nghiệm thu API thật",
+      "evidence": "Unit test MSW 6/6 đã đạt trên nhánh trước đó; cần kiểm chứng trực tiếp thao tác phân công, copy link và bấm lại lần 2 qua Nginx :8080.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "kien-report",
+      "owner": "Kiên",
+      "course": "3 Môn",
+      "title": "[3 Môn] Chụp 3 ảnh (problem_details_400_409, postman_ci, vitest_playwright) & viết phần Phân công/CI cho 3 Báo cáo Word",
+      "status": "pending",
+      "label": "Chưa thu minh chứng",
+      "evidence": "Chụp IN4211_04_problem_details_400_409.png, IN4533_04_postman_ci.png, IN4529_03_vitest_playwright.png và viết nội dung tương ứng cho 3 báo cáo.",
+      "revision": "2026-12-03-r1"
+    }
+  ];
+
+  const kienLogs = [
+    "03/12: Đã phân giao Luồng 3 (Phân công COI, Factory, HMAC, Docker/Nginx/Newman/CI & UI Invitations) trên nền main a0d970e."
+  ];
+  // ==================== HẾT KHỐI 3 (KIÊN) ====================
+
+
+  // ==================== KHỐI 4: LĂNG QUANG THÁI ====================
+  const thaiTasks = [
+    {
+      "id": "thai-oop",
+      "owner": "Thái",
+      "course": "IN4211",
+      "title": "[IN4211] Kiểm chứng ReviewService (privacy, tự chốt kết quả), Observer, Strategy CSV/JSON & thêm Unit Test nâng Coverage",
+      "status": "pending",
+      "label": "Sẵn sàng nhận việc",
+      "evidence": "ReviewService + Observer + Strategy đã hợp nhất tại a0d970e; cần kiểm tra kỹ ẩn ConfidentialCommentsForChair với Author và viết thêm Unit Test nâng Coverage ≥ 55%.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "thai-be",
+      "owner": "Thái",
+      "course": "IN4533",
+      "title": "[IN4533] Kiểm chứng DapperPaperReportQuery trên PG16 & xuất bằng chứng Redis 7 Cache-aside (Hit/Miss, TTL, Invalidation)",
+      "status": "pending",
+      "label": "Cần lưu bằng chứng cache",
+      "evidence": "Baseline a0d970e đã chạy đạt live Dapper PG16 1/1 và Redis 4/4 (TTL 1800s); cần tái hiện rõ log/redis-cli để đưa vào minh chứng nghiệm thu IN4533.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "thai-fe",
+      "owner": "Thái",
+      "course": "IN4529",
+      "title": "[IN4529] Kiểm chứng 2 màn /papers/:id/blind & /reports (tải CSV/JSON thật) và giữ xanh Playwright E2E toàn luồng",
+      "status": "pending",
+      "label": "Cần hồi quy cuối",
+      "evidence": "Playwright E2E 1/1 đã đạt trên baseline a0d970e; cần giữ xanh toàn luồng sau khi 4 thành viên bổ sung thay đổi cuối.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "thai-report",
+      "owner": "Thái",
+      "course": "3 Môn",
+      "title": "[3 Môn] Chụp 3 ảnh (coverage, redis_cache, blind_view) & viết phần Blind Review/Dapper/Redis/E2E cho 3 Báo cáo Word",
+      "status": "pending",
+      "label": "Chưa thu minh chứng",
+      "evidence": "Chụp IN4211_03_coverage.png (khi đạt ≥ 55%), IN4533_03_redis_cache.png, IN4529_02_blind_view.png và viết nội dung tương ứng cho 3 báo cáo.",
+      "revision": "2026-12-03-r1"
+    }
+  ];
+
+  const thaiLogs = [
+    "03/12: Đã phân giao Luồng 4 (Blind Review, Observer/Strategy, Dapper/Redis & UI Reports/Playwright E2E) trên nền main a0d970e."
+  ];
+  // ==================== HẾT KHỐI 4 (THÁI) ====================
+
+
+  // ==================== MỐC NỀN ĐÃ HỢP NHẤT VÀO MAIN (LỊCH SỬ BẢO LƯU) ====================
+  const baselineTasks = [
+    {
+      "id": "baseline-main-merge",
+      "owner": "Lead + Hệ thống",
+      "course": "3 Môn",
+      "title": "Hợp nhất --no-ff toàn bộ 11 nhánh nền tảng vào local main (commit a0d970e)",
+      "status": "done",
+      "label": "Đã tích hợp main",
+      "evidence": "03/12 11:13 · commit a0d970e hợp nhất baseline 43ffd42/1094c2a vào main (0% conflict): .NET 93/93, FE Vitest 26/26 + lint/typecheck/build, Dapper/Redis live 5/5, Newman 24/24, Playwright E2E 1/1, Docker 5/5 healthy. Chưa phải nghiệm thu cuối (Coverage hiện 40,97% < 55%).",
+      "revision": "2026-12-03-m1"
+    }
+  ];
+
+  const memberGroups = [
+    { id: "khoa", name: "1. Đinh Lê Anh Khoa (Team Lead)", branch: "member/khoa-core-auth", slice: "Core Domain, Auth/Security & Điều phối", tasks: khoaTasks, logs: khoaLogs },
+    { id: "kiet", name: "2. Nguyễn Hoàng Thái Kiệt", branch: "member/kiet-papers-data", slice: "Hội nghị, Bài báo, Decorator & PostgreSQL", tasks: kietTasks, logs: kietLogs },
+    { id: "kien", name: "3. Nguyễn Trung Kiên", branch: "member/kien-assign-devops", slice: "Phân công COI, Factory, HMAC & Docker/CI", tasks: kienTasks, logs: kienLogs },
+    { id: "thai", name: "4. Lăng Quang Thái", branch: "member/thai-review-reports", slice: "Blind Review, Observer/Strategy, Dapper/Redis & E2E", tasks: thaiTasks, logs: thaiLogs }
+  ];
+
+  const allActiveTasks = [].concat(khoaTasks, kietTasks, kienTasks, thaiTasks);
+  const taskMap = new Map([].concat(allActiveTasks, baselineTasks).map(task => [task.id, task]));
+
+  const days = [
+    {
+      date: "2026-12-03-team",
+      title: "Giai đoạn 4 thành viên (từ 03/12/2026 · trên nền main a0d970e)",
+      objective: "Cả 4 thành viên cùng tham gia giải quyết trọn vẹn 3 môn (IN4211 + IN4533 + IN4529): đẩy Coverage từ 40,97% lên ≥ 55%, xác nhận GitHub Actions CI xanh, đo Lighthouse, chụp đủ 12 ảnh minh chứng, hoàn thiện 3 Báo cáo Word và tập dượt Demo 5–10 phút.",
+      taskIds: allActiveTasks.map(t => t.id)
+    }
+  ];
+
+  const updatedAt = "03/12/2026 11:20 (UTC+7)";
   const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[character]);
-  const taskMap = new Map(tasks.map(task => [task.id, task]));
 
   function renderTasks(items, listId) {
     return '<p class="task-count" data-task-summary="' + listId + '" aria-live="polite"></p>' +
       '<ul class="task-list" id="' + listId + '">' + items.map(task =>
         '<li class="task-item">' +
         '<label class="task-check"><input type="checkbox" data-k="TASK_' + task.id +
-        '" data-g="Công việc" data-revision="' + escapeHtml(task.revision) + '"' +
+        '" data-g="Công việc" data-member="' + escapeHtml(task.owner) +
+        '" data-course="' + escapeHtml(task.course || "") +
+        '" data-revision="' + escapeHtml(task.revision) + '"' +
         (task.status === "done" ? ' checked' : '') + '><span>' + escapeHtml(task.title) + '</span></label>' +
         '<div class="task-detail"><span class="task-owner">' + escapeHtml(task.owner) + '</span> ' +
+        (task.course ? '<span class="task-status">' + escapeHtml(task.course) + '</span> ' : '') +
         '<span class="task-status task-status-' + task.status + '">' + escapeHtml(task.label) + '</span>' +
         '<p>' + escapeHtml(task.evidence) + '</p></div></li>'
       ).join("") + '</ul>';
@@ -305,27 +264,72 @@
 
   window.registerSrsSection({
     id: "s0", code: "00", title: "Tiến độ & Todo",
-    heading: "0. Tiến độ & Todo toàn dự án", file: "00-tien-do.js",
+    heading: "0. Bảng Điều Khiển Tiến Độ 4 Thành Viên (3 Học Phần)", file: "00-tien-do.js",
     html: `
-<p class="meta">Cập nhật: ${updatedAt}. Nguồn: commit, báo cáo kiểm thử từng worktree và kết quả BE-3. Bảng không tự giám sát agent/container.</p>
-<div class="note"><b>Cách đọc:</b> Tick sẵn là mốc có bằng chứng trong repository. “Xong trên nhánh” vẫn chờ review/tích hợp; chỉ tick nghiệm thu khi chạy đạt trên cùng baseline. Tick thủ công chỉ lưu trên trình duyệt này. Khi agent cập nhật revision của việc, trạng thái mới từ repository được áp dụng lại.</div>
-<nav class="task-jumps" aria-label="Đi đến danh sách công việc"><a href="#project-tasks" data-task-jump="project-tasks">Todo toàn dự án</a><a href="#daily-tasks" data-task-jump="daily-tasks">Todo theo ngày</a><a href="#work-log" data-task-jump="work-log">Nhật ký & blocker</a></nav>
-<section id="project-tasks"><h3>Todo toàn dự án</h3>
-<p class="meta">Một việc xuất hiện ở cả ngày và dự án dùng chung dấu tick, không đếm lặp trong tổng checklist.</p>
-${renderTasks(tasks, "project-task-list")}</section>
-<section id="daily-tasks"><h3>Todo theo ngày</h3>
-<p class="note">03/12: đã hoàn tất mức bản nền tối thiểu theo phê duyệt. Run model free run_c1afc0e47942 đã chốt BE-1/BE-2/BE-3/FE-1/FE-2 và baseline tích hợp 1094c2a. Đã push cả 11 feature và nhánh khoa-sky/baseline-integration-20261203; fetch xác nhận tất cả ahead/behind 0/0. Kiểm thử bản hợp nhất đạt; không merge hoặc push main. Chờ Lead giao đợt 4 người tiếp theo; coverage 55%, Lighthouse, báo cáo và hosted CI vẫn chưa nghiệm thu.</p>
-${days.map(day => '<details class="day-plan" open><summary>' + escapeHtml(day.title) + '</summary><p>' + escapeHtml(day.objective) + '</p>' + renderTasks(day.taskIds.map(id => taskMap.get(id)), 'day-' + day.date) + '</details>').join("")}</section>
-<section id="work-log"><h3>Nhật ký · 03/12/2026</h3><p>03/12/2026 11:06: chốt baseline nội bộ 1094c2a trên nhánh khoa-sky/baseline-integration-20261203, chưa merge main. .NET 93/93, frontend 26/26 + lint/typecheck/build, DB/cache live 5/5, Newman 24/24, E2E 1/1 và 5 container healthy. Conflict test auth giữ cả OOP-2/BE-1; proxy trust-all bị review từ chối và đã sửa bằng model free khác. Coverage 1364/3329 = 40,97%, giữ nguyên gate55; Lighthouse/hồ sơ/hosted CI dành đợt tiếp. Nguồn ứng dụng cuối không còn NotImplementedException.</p><p>10:13: merge-tree kiểm tra không đổi nhánh: OOP-2/3/4, BE-3, FE-3/4 merge tuần tự vào main không conflict. FE-1 conflict add/add tại frontend/.dockerignore. BE-1/2, OOP-1, FE-2 không có commit mới ngoài main; BE-1/2 còn sửa dở. Main local đang hơn origin/main 40 commit; các sửa tài liệu index còn chưa commit. Chưa merge, chưa chạy test bản hợp nhất, chưa xác nhận CI xanh.</p><p>Đã push atomic thành công cả 11 nhánh feature lên GitHub; fetch xác nhận ahead/behind = 0/0 cho từng nhánh. Không merge hoặc push main. File chưa commit vẫn ở máy, không được đưa lên remote.</p><p>10:00: fetch GitHub thành công. Cả 11 nhánh feature có remote nhưng đều còn commit local chưa push; BE-1/BE-2/FE-1 còn file chưa commit. Chỉ kiểm tra, chưa push.</p><h3>Nhật ký · 02/12/2026</h3><ul>
-<li>7/11 worktree có commit mới: OOP-2/3/4, BE-3, FE-1/3/4. Đây là số nhánh có commit, không phải tỷ lệ hoàn thành dự án.</li>
-<li>23:23: Docker 5/5 healthy; BE-3 báo UI/Swagger/Health trả 200. Main ở fe1da12, chưa tích hợp commit hôm nay.</li>
-<li>Newman 21/24 assertion đạt; E2E 0/1, dừng tại reports 500. BE-2 có bản sửa Dapper nhưng chưa commit/xác minh trên stack này.</li>
-<li>Coverage baseline BE-3 35,48% (1116/3145 dòng), mục tiêu ≥55%; 46/46 backend test đạt. Số liệu nhánh khác không thay kết quả tích hợp.</li>
-<li>BE-1: logout còn NotImplementedException, proxy IP cần rà soát. FE-2 cần đồng bộ FE-1 rồi kiểm thử lại.</li>
-<li>Bổ sung bảng theo dõi: 29 task dự án, 20 task ngày 02/12; kiểm tra tick đồng bộ, persistence, reset và đếm không lặp trong Orca browser đạt. Tiến độ bảng này lưu trong repository, các sửa nghiệp vụ hôm nay vẫn chờ tích hợp.</li>
-</ul><p><b>Tiếp theo:</b> Lead review bản nền 1094c2a → tự quyết định merge main → chia nhánh đợt 4 người → nâng coverage ≥55%, kiểm thử bổ sung, Lighthouse, minh chứng, báo cáo và demo. Không tự mở thêm công việc ngoài bản nền đã duyệt.</p>
-<p class="meta">Minh chứng: commit 4fbe4ce và infra/postman/README.md tại nhánh feature/be3-infra-nginx-devops. <a href="../KIEM_THU_VA_MINH_CHUNG.md">Checklist nghiệm thu 3 môn</a>.</p></section>
-<details><summary>Checklist yêu cầu SRS hiện có</summary><p class="meta">Các thẻ đếm mục checklist đã tick; không phải phần trăm nghiệm thu hoặc chất lượng phần mềm.</p><div class="cards" id="cards"></div></details>
+<p class="meta">Cập nhật: ${updatedAt} · Nhánh <code>main</code> đã hợp nhất baseline tại <code>a0d970e</code>. Mỗi thành viên cập nhật tiến độ trực tiếp vào đúng khối tên mình trong <code>docs/srs/sections/00-tien-do.js</code> (xem <code>docs/HUONG_DAN_VA_PHAN_CONG.md</code>).</p>
+<div class="note"><b>Cách đọc bảng này:</b> Mỗi thành viên đều có <b>4 đầu việc trải đều cả 3 môn</b> (<code>[IN4211]</code> · <code>[IN4533]</code> · <code>[IN4529]</code> · <code>[3 Môn]</code>). Khi thành viên đổi <code>status: "done"</code> kèm bằng chứng commit/test và tăng <code>revision</code> trong <code>00-tien-do.js</code>, trang này sẽ tự động cập nhật phần trăm.</div>
+
+<nav class="task-jumps" aria-label="Đi đến danh sách công việc">
+  <a href="#member-overview" data-task-jump="member-overview">Tổng quan 4 thành viên</a>
+  <a href="#member-tasks" data-task-jump="member-tasks">Việc theo từng người</a>
+  <a href="#daily-tasks" data-task-jump="daily-tasks">Kế hoạch đợt hiện tại</a>
+  <a href="#work-log" data-task-jump="work-log">Nhật ký &amp; lịch sử</a>
+</nav>
+
+<section id="member-overview">
+  <h3>Tiến độ trực tiếp theo từng thành viên &amp; môn học</h3>
+  <div class="cards" id="memberCards"></div>
+</section>
+
+<section id="member-tasks">
+  <h3>Công việc chi tiết của 4 thành viên (trên codebase đã merge <code>main</code>)</h3>
+  ${memberGroups.map(m =>
+    '<details class="day-plan" open><summary>' + escapeHtml(m.name) + ' — <code>' + escapeHtml(m.branch) + '</code></summary>' +
+    '<p class="meta">Luồng dọc phụ trách: <b>' + escapeHtml(m.slice) + '</b></p>' +
+    renderTasks(m.tasks, "member-list-" + m.id) +
+    '</details>'
+  ).join("")}
+</section>
+
+<section id="daily-tasks">
+  <h3>Kế hoạch tổng hợp giai đoạn hoàn thiện &amp; nghiệm thu</h3>
+  <p class="meta">Dùng chung dấu tick với danh sách từng người ở trên (không đếm lặp trong tổng checklist).</p>
+  ${days.map(day =>
+    '<details class="day-plan"><summary>' + escapeHtml(day.title) + '</summary><p>' + escapeHtml(day.objective) + '</p>' +
+    renderTasks(day.taskIds.map(id => taskMap.get(id)), "day-" + day.date) +
+    '</details>'
+  ).join("")}
+  <details class="day-plan">
+    <summary>Mốc nền tảng đã hợp nhất vào main (commit a0d970e)</summary>
+    ${renderTasks(baselineTasks, "baseline-merged-list")}
+  </details>
+</section>
+
+<section id="work-log">
+  <h3>Nhật ký cập nhật của 4 thành viên</h3>
+  ${memberGroups.map(m =>
+    '<h4>' + escapeHtml(m.name) + '</h4><ul>' +
+    m.logs.map(line => '<li>' + escapeHtml(line) + '</li>').join("") +
+    '</ul>'
+  ).join("")}
+
+  <details class="day-plan">
+    <summary>Lịch sử tích hợp trước đó (02/12/2026 – 03/12/2026 · Bảo lưu nguyên trạng)</summary>
+    <h4>03/12/2026</h4>
+    <ul>
+      <li>11:13: Hợp nhất <code>--no-ff</code> nhánh <code>khoa-sky/baseline-integration-20261203</code> (<code>43ffd42</code>) vào local <code>main</code> tại commit <code>a0d970e</code> với 0% conflict; working tree sạch.</li>
+      <li>11:06: Chốt baseline nội bộ <code>1094c2a</code>: .NET 93/93, frontend Vitest 26/26 + lint/typecheck/build, PostgreSQL 16 + Redis 7 live 5/5, Newman 24/24, Playwright E2E 1/1 và Docker 5/5 healthy. Nguồn ứng dụng không còn <code>NotImplementedException</code>. Coverage đạt <code>40,97%</code> (1364/3329 dòng), giữ nguyên gate CI ≥ 55% cho đợt 4 thành viên.</li>
+      <li>10:31: Đã push đầy đủ 11 nhánh feature khởi tạo và nhánh baseline tích hợp lên remote để lưu trữ minh chứng trước khi chuyển sang mô hình 4 thành viên.</li>
+    </ul>
+    <h4>02/12/2026</h4>
+    <ul>
+      <li>Kiểm chứng 7/11 nhánh có commit mới; Docker 5/5 healthy; Newman 21/24 (phát hiện lỗi Dapper COUNT Int64/Int32 và thiếu ForwardedHeaders — đã xử lý dứt điểm trong ngày 03/12).</li>
+      <li>Triển khai bảng theo dõi tiến độ tại <code>docs/srs/index.html</code> với cơ chế đồng bộ checkbox, lưu localStorage và cập nhật theo <code>revision</code>.</li>
+    </ul>
+  </details>
+</section>
+
+<details><summary>Tổng hợp Checklist yêu cầu SRS hiện có</summary><p class="meta">Các thẻ đếm mục checklist đã tick trong toàn bộ các mục SRS 00–14.</p><div class="cards" id="cards"></div></details>
 `
   });
 })();

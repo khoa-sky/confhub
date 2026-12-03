@@ -9,10 +9,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "0-Docs", "0-Docs", "{A11111
 		docker-compose.yml = docker-compose.yml
 		AGENTS.md = AGENTS.md
 		README.md = README.md
-		docs\01_TONG_QUAN_DU_AN.md = docs\01_TONG_QUAN_DU_AN.md
-		docs\PHUONG_AN_VUA_PHAI_DAY_DU.md = docs\PHUONG_AN_VUA_PHAI_DAY_DU.md
+		docs\HUONG_DAN_VA_PHAN_CONG.md = docs\HUONG_DAN_VA_PHAN_CONG.md
 		docs\API_CONTRACT.md = docs\API_CONTRACT.md
-		docs\HUONG_DAN_CHAY_VA_GIT.md = docs\HUONG_DAN_CHAY_VA_GIT.md
 		docs\KIEM_THU_VA_MINH_CHUNG.md = docs\KIEM_THU_VA_MINH_CHUNG.md
 		docs\srs\index.html = docs\srs\index.html
 	EndProjectSection

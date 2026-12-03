@@ -35,7 +35,12 @@
       if (cb.dataset.revision) {
         sourceDefaults[cb.dataset.k] = { checked: cb.defaultChecked, revision: cb.dataset.revision };
       }
-      return { key: cb.dataset.k, group: cb.dataset.g || "Khác" };
+      return {
+        key: cb.dataset.k,
+        group: cb.dataset.g || "Khác",
+        member: cb.dataset.member || "",
+        course: cb.dataset.course || ""
+      };
     });
     sectionCheckboxes[sec.id] = Array.from(new Map(items.map(function (item) { return [item.key, item]; })).values());
     items.forEach(function (it) {
@@ -102,17 +107,30 @@
   // ===== Tính toán tiến độ toàn dự án =====
   function computeProgress() {
     const groups = {};
+    const members = {};
+    const courses = {};
     const total = [0, 0];
     allCheckboxes.forEach(function (item) {
       if (!groups[item.group]) groups[item.group] = [0, 0];
       groups[item.group][1]++;
       total[1]++;
-      if (state[item.key]) {
+      const isDone = !!state[item.key];
+      if (isDone) {
         groups[item.group][0]++;
         total[0]++;
       }
+      if (item.member) {
+        if (!members[item.member]) members[item.member] = [0, 0];
+        members[item.member][1]++;
+        if (isDone) members[item.member][0]++;
+      }
+      if (item.course) {
+        if (!courses[item.course]) courses[item.course] = [0, 0];
+        courses[item.course][1]++;
+        if (isDone) courses[item.course][0]++;
+      }
     });
-    return { groups: groups, total: total };
+    return { groups: groups, members: members, courses: courses, total: total };
   }
 
   function updateSidebarOverallProgress() {
@@ -131,7 +149,8 @@
 
   function updateProgressCardsIfVisible() {
     const cardsEl = document.getElementById("cards");
-    if (!cardsEl) return;
+    const memberCardsEl = document.getElementById("memberCards");
+    if (!cardsEl && !memberCardsEl) return;
 
     const prog = computeProgress();
     function makeCard(name, pair) {
@@ -146,6 +165,27 @@
       );
     }
 
+    if (memberCardsEl) {
+      let mHtml = "";
+      [
+        ["Khoa", "Đinh Lê Anh Khoa (Lead)"],
+        ["Kiệt", "Nguyễn Hoàng Thái Kiệt"],
+        ["Kiên", "Nguyễn Trung Kiên"],
+        ["Thái", "Lăng Quang Thái"]
+      ].forEach(function (pair) {
+        if (prog.members[pair[0]]) mHtml += makeCard(pair[1], prog.members[pair[0]]);
+      });
+      [
+        ["IN4211", "Việc môn IN4211 (OOP)"],
+        ["IN4533", "Việc môn IN4533 (BE)"],
+        ["IN4529", "Việc môn IN4529 (FE)"]
+      ].forEach(function (pair) {
+        if (prog.courses[pair[0]]) mHtml += makeCard(pair[1], prog.courses[pair[0]]);
+      });
+      memberCardsEl.innerHTML = mHtml;
+    }
+
+    if (!cardsEl) return;
     let html = makeCard("Tổng thể", prog.total);
     [
       ["OOP", "Nhóm OOP · IN4211"],

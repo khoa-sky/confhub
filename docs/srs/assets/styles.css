@@ -585,7 +585,8 @@ pre.mermaid {
 .task-owner { font-weight: 700; margin-right: 8px; }
 .task-status { display: inline-block; padding: 2px 9px; border-radius: 6px; background: var(--sf-alt); color: var(--mu); border: 1px solid var(--bd); }
 .task-status-done { color: var(--ok); background: var(--oks); }
-.task-status-blocked { color: var(--er); }
+.task-status-in_progress { color: var(--wn); border-color: var(--wn); }
+.task-status-blocked { color: var(--er); border-color: var(--er); }
 .task-count { font-weight: 700; color: var(--ac); }
 .day-plan { border: 1px solid var(--bd); padding: 16px; border-radius: 10px; margin-bottom: 20px; }
 .day-plan summary { cursor: pointer; font-weight: 700; }

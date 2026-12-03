@@ -1,87 +1,86 @@
 # 🎓 ConfHub — Hệ thống Nộp bài và Phản biện Kín Hội nghị Khoa học (Đề tài 19)
 
-![CI](https://github.com/OWNER/confhub/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/khoa-sky/confhub/actions/workflows/ci.yml/badge.svg)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react)
 ![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql)
-![Clean Architecture](https://img.shields.io/badge/Architecture-Clean%204--Layer-success)
+![Redis 7](https://img.shields.io/badge/Redis-7-DC382D?logo=redis)
 
-> **Học phần:** Phát triển phần mềm hướng đối tượng (`IN4211`) — Khoa Công nghệ và Kỹ thuật, Trường Đại học Đồng Tháp  
-> **Giảng viên hướng dẫn:** ThS. Nguyễn Tuấn Kiệt  
-> **Đề tài:** **ĐT19 — `ConfHub` – Nộp bài và phản biện hội nghị**  
-> *"Xây dựng hệ thống cho tác giả nộp bài và ban chương trình phân công phản biện kín. Mỗi bài cần 2 phản biện, phản biện không chấm bài cùng đơn vị; liên kết mời phản biện chỉ dùng một lần."*
-
----
-
-## 📌 1. Kiến trúc & Công nghệ Sử dụng (Tech Stack)
-
-Hệ thống được xây dựng theo **Clean Architecture 4 lớp (5 Projects)** trên nền tảng **.NET 10**:
-
-- **`ConfHub.Domain`**: Thực thể nghiệp vụ (`Conference`, `Paper`, `ReviewAssignment`, `Review`, `RefreshTokenRecord`), Enums, Domain Exceptions và Repository Contracts. Hoàn toàn độc lập, không phụ thuộc thư viện ngoài.
-- **`ConfHub.Application`**: Use Cases / Services, DTOs (`record`), Custom Validation (`[FutureDate]`), và **4 Design Patterns** (`Factory`, `Decorator`, `Strategy`, `Observer`).
-- **`ConfHub.Infrastructure`**:
-  - **EF Core 10 + PostgreSQL 16** (cấu hình 100% bằng **Fluent API**, Migrations & Idempotent Seeding).
-  - **Dapper Micro-ORM** cho truy vấn báo cáo thống kê SQL thuần (`LEFT JOIN`, `GROUP BY`, tham số hóa chống SQL Injection).
-  - **ASP.NET Core Identity + Argon2id** (Memory 64MB, Iterations 4, Parallelism 2, Salt 16-byte) + **JWT Access Token** & **Refresh Token Rotation**.
-  - **HMAC-SHA256 One-time Invitation Token** cho liên kết mời phản biện chỉ dùng một lần.
-- **`ConfHub.API`**: Controller-based REST API, xử lý lỗi toàn cục theo chuẩn **RFC 9457 (`ProblemDetails`)**, **Serilog** Structured Logging, Rate Limiting, CORS, Swagger UI.
-- **`ConfHub.Tests`**: Kiểm thử đơn vị (**xUnit + Moq**) và kiểm thử tích hợp (**`WebApplicationFactory<Program>`**).
+> **Đồ án tích hợp 3 học phần — Khoa Công nghệ và Kỹ thuật, Trường Đại học Đồng Tháp:**
+> - **`IN4211`** — Phát triển phần mềm hướng đối tượng
+> - **`IN4533`** — Lập trình Back End
+> - **`IN4529`** — Lập trình Front End
+>
+> **Đề tài 19 (`ConfHub`):** *"Xây dựng hệ thống cho tác giả nộp bài và ban chương trình phân công phản biện kín. Mỗi bài cần 2 phản biện, phản biện không chấm bài cùng đơn vị; liên kết mời phản biện chỉ dùng một lần."*  
+> **Nhóm thực hiện (4 thành viên cùng tham gia cả 3 học phần):** **Đinh Lê Anh Khoa** *(Team Lead)* · **Nguyễn Hoàng Thái Kiệt** · **Nguyễn Trung Kiên** · **Lăng Quang Thái**
 
 ---
 
-## 🐳 2. Hướng dẫn Chạy Hệ thống bằng Docker Compose
+## 📌 1. Kiến trúc Tổng thể & Công nghệ (5 Containers)
+
+- **Backend (`.NET 10` — Clean Architecture 4 lớp, 5 Projects):**
+  - `ConfHub.Domain`: Thực thể nghiệp vụ (`Conference`, `Paper`, `ReviewAssignment`, `Review`, `RefreshTokenRecord`), Enums, Domain Exceptions & Repository Interfaces (thuần C#, không phụ thuộc thư viện ngoài).
+  - `ConfHub.Application`: Services, DTOs, Validation & **4 Design Patterns** (`Factory`, `Decorator`, `Strategy`, `Observer`).
+  - `ConfHub.Infrastructure`: **EF Core 10 + PostgreSQL 16** (Fluent API, Migrations, Idempotent Seeding), **Dapper** (báo cáo thống kê SQL thuần), **Redis 7** (Cache-aside + TTL + Invalidation cho 2 API), **Argon2id**, **JWT + Refresh Token Rotation**, **HMAC-SHA256 One-time Invitation Token**.
+  - `ConfHub.API`: RESTful Controllers (24 endpoints), chuẩn lỗi **RFC 9457 `ProblemDetails`**, Serilog, Rate Limiting, Forwarded Headers, CORS & Swagger UI.
+  - `ConfHub.Tests`: Unit Tests (**xUnit + Moq**) & Integration Tests (**`WebApplicationFactory<Program>`**).
+- **Frontend (`frontend/`):** **React 19 + TypeScript + Vite + Tailwind CSS v4 + React Router + Axios + TanStack Query v5 + React Hook Form + Zod + Zustand**, kiểm thử bằng **Vitest + MSW** và **Playwright E2E**.
+- **Hạ tầng (`infra/` & `docker-compose.yml`):** **Nginx Reverse Proxy** đứng trước `frontend` và `api`, kết nối `postgres` và `redis` (5 containers có `healthcheck`), kèm bộ kiểm thử tự động **Postman/Newman** & **GitHub Actions CI**.
+
+---
+
+## 🐳 2. Khởi chạy Nhanh Toàn Hệ thống
 
 ```bash
-# 1. Tạo file biến môi trường .env từ file mẫu
+# 1. Tạo file cấu hình môi trường từ mẫu
 cp .env.example .env
 
-# 2. Khởi chạy PostgreSQL 16 và ConfHub.API bằng Docker Compose
+# 2. Khởi chạy đủ 5 containers (nginx, frontend, api, postgres, redis)
 docker compose up -d --build
 
-# 3. Kiểm tra trạng thái container (cả api và postgres đều healthy)
+# 3. Kiểm tra trạng thái healthy
 docker compose ps
 ```
 
-- **Đường dẫn Swagger UI:** [http://localhost:8080/swagger](http://localhost:8080/swagger)
-- **Đường dẫn Healthcheck:** [http://localhost:8080/healthz](http://localhost:8080/healthz)
-
-*(Nếu chạy trực tiếp bằng lệnh `dotnet run --project ConfHub.API` khi chưa bật PostgreSQL, hệ thống tự động dùng InMemory Database để tiện phát triển và kiểm thử nhanh).*
+- **Giao diện Web (UI):** [http://localhost:8080](http://localhost:8080)
+- **Swagger UI (API):** [http://localhost:8080/swagger](http://localhost:8080/swagger)
+- **Healthcheck:** [http://localhost:8080/healthz](http://localhost:8080/healthz)
 
 ---
 
-## 🔑 3. Tài khoản Mẫu cho Từng Vai trò (Seeded Accounts)
+## 🔑 3. Tài khoản Mẫu (Seeded Accounts)
 
-Mật khẩu chung cho tất cả tài khoản mẫu (khi hoàn thiện `DbSeeder.cs`): **`Password123`**
+Mật khẩu chung cho tất cả tài khoản mẫu: **`Password123`**
 
 | Vai trò (`Role`) | Email đăng nhập | Họ tên hiển thị | Đơn vị công tác (`Affiliation`) | Ghi chú kịch bản Demo ĐT19 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Ban chương trình (`Chair`)** | `chair@confhub.local` | PGS.TS. Nguyễn Tuấn Kiệt | `Dong Thap University` | Có claim `permission = review.assign`, toàn quyền phân công phản biện & xem báo cáo. |
+| **Ban chương trình (`Chair`)** | `chair@confhub.local` | PGS.TS. Nguyễn Tuấn Kiệt | `Dong Thap University` | Toàn quyền tạo hội nghị, phân công phản biện & xuất báo cáo. |
 | **Tác giả (`Author`)** | `author@dthu.edu.vn` | Đinh Lê Anh Khoa | `Dong Thap University` | Tác giả nộp bài báo thuộc **ĐH Đồng Tháp**. |
-| **Phản biện 1 (`Reviewer`)** | `reviewer1@ctu.edu.vn` | TS. Lê Hoàng Nam | `Can Tho University` | Khác đơn vị với tác giả -> **Phân công hợp lệ (Phản biện #1)**. |
-| **Phản biện 2 (`Reviewer`)** | `reviewer2@hcmut.edu.vn` | TS. Phạm Quốc Bảo | `HCMUT - VNU` | Khác đơn vị với tác giả -> **Phân công hợp lệ (Phản biện #2)**. |
-| **Phản biện 3 (`Reviewer`)** | `reviewer.dthu@dthu.edu.vn` | ThS. Võ Văn Hùng | `Dong Thap University` | **Trùng đơn vị** với tác giả -> Dùng để demo lỗi **`400 Bad Request` (Xung đột lợi ích)**. |
+| **Phản biện 1 (`Reviewer`)** | `reviewer1@ctu.edu.vn` | TS. Lê Hoàng Nam | `Can Tho University` | Khác đơn vị với tác giả → **Phân công hợp lệ (#1)**. |
+| **Phản biện 2 (`Reviewer`)** | `reviewer2@hcmut.edu.vn` | TS. Phạm Quốc Bảo | `HCMUT - VNU` | Khác đơn vị với tác giả → **Phân công hợp lệ (#2)**. |
+| **Phản biện 3 (`Reviewer`)** | `reviewer.dthu@dthu.edu.vn` | ThS. Võ Văn Hùng | `Dong Thap University` | **Trùng đơn vị** với tác giả → Demo lỗi **`400 Bad Request` (COI)**. |
 
 ---
 
-## 🧪 4. Cách Chạy Kiểm thử & Đo Độ Bao Phủ (Code Coverage)
+## 🧪 4. Kiểm thử & Đo Độ Bao Phủ (Code Coverage)
 
 ```bash
-# Chạy toàn bộ Unit Test và Integration Test
-dotnet test ConfHub.sln
-
-# Chạy kiểm thử kèm xuất báo cáo độ bao phủ (XPlat Code Coverage)
+# Backend: Unit + Integration Tests & Code Coverage (mục tiêu >= 55%)
 dotnet test ConfHub.sln --collect:"XPlat Code Coverage" --results-directory ./coverage
 
-# Xuất báo cáo HTML bằng ReportGenerator
-reportgenerator -reports:"**/coverage.cobertura.xml" -targetdir:"coverage-report" -reporttypes:Html
+# Frontend: Lint + Typecheck + Vitest + Playwright E2E
+cd frontend
+npm run lint && npm run typecheck && npm run test
+npx playwright test
 ```
 
 ---
 
-## 👥 5. Bảng Phân công Nhiệm vụ Thành viên & Tài liệu Quản trị (`docs/`)
+## 📚 5. Bộ Tài liệu Dự án & Bảng Theo dõi Tiến độ (`docs/`)
 
-Toàn bộ tài liệu thiết kế, sơ đồ lớp Mermaid, quy tắc phân quyền sở hữu file (`0% Conflict`) và quy trình Git Fork nằm trong thư mục **`docs/`** (hiển thị ngay tại thư mục **`0-Docs`** trên đỉnh Visual Studio Solution Explorer):
+Bộ tài liệu đã được chuẩn hóa gọn gàng tại thư mục **`docs/`**:
 
-1. [docs/01_TONG_QUAN_DU_AN.md](docs/01_TONG_QUAN_DU_AN.md) — Yêu cầu nghiệp vụ ĐT19, User Stories, Sơ đồ lớp Domain & Sequence Diagram.
-2. [docs/02_CAC_GIAI_DOAN_DU_AN.md](docs/02_CAC_GIAI_DOAN_DU_AN.md) — Lộ trình 6 giai đoạn và kịch bản quay video demo ScreenPal.
-3. [docs/03_PHAN_CONG_VA_QUY_TAC_GIT.md](docs/03_PHAN_CONG_VA_QUY_TAC_GIT.md) — Bảng phân công 5 thành viên (chuẩn Bảng 2 của giảng viên) & Quy tắc nhánh dọc Git Fork.
-4. [docs/04_HIEN_TRANG_DU_AN.md](docs/04_HIEN_TRANG_DU_AN.md) — Bản đồ 21 API Endpoints và Checklist `// TODO` từng file cho 5 thành viên.
+1. 🌟 **[docs/srs/index.html](docs/srs/index.html)** — **Trang Web Đặc tả SRS v2.0 & Bảng Điều khiển Tiến độ Trực tiếp** *(mở trực tiếp bằng trình duyệt; dữ liệu tiến độ nằm tại `docs/srs/sections/00-tien-do.js`)*.
+2. 📋 **[docs/HUONG_DAN_VA_PHAN_CONG.md](docs/HUONG_DAN_VA_PHAN_CONG.md)** — Ma trận phân công **4 thành viên xuyên suốt 3 môn**, quy trình Git `0% Conflict` và hướng dẫn cập nhật tiến độ lên `index.html`.
+3. 📡 **[docs/API_CONTRACT.md](docs/API_CONTRACT.md)** — Hợp đồng 24 REST API Endpoints & chuẩn phản hồi lỗi RFC 9457 `ProblemDetails`.
+4. 🧪 **[docs/KIEM_THU_VA_MINH_CHUNG.md](docs/KIEM_THU_VA_MINH_CHUNG.md)** — Checklist kiểm thử chốt DoD, danh mục 12 ảnh minh chứng (`docs/minh-chung/`), kịch bản Demo 5–10 phút & câu hỏi ôn vấn đáp 3 môn.

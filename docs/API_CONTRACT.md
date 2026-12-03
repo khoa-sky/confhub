@@ -42,8 +42,8 @@ Mọi lỗi `4xx`/`5xx` đều trả JSON thống nhất (FE dùng 1 hàm `norma
 | `POST /api/auth/register` | Public *(RL 10/p)* | `{ email, password, displayName, affiliation, role }` | `201` `AuthTokensDto` |
 | `POST /api/auth/login` | Public *(RL 10/p)* | `{ email, password }` | `200` `AuthTokensDto` |
 | `POST /api/auth/refresh` | Public *(RL 10/p)* | `{ refreshToken }` | `200` `AuthTokensDto` |
-| `GET /api/auth/me` *(Mới — BE-1)* | Authenticated | — | `200` `UserAccountDto` |
-| `POST /api/auth/logout` *(Mới — BE-1)* | Authenticated | `{ refreshToken }` | `204 No Content` |
+| `GET /api/auth/me` | Authenticated | — | `200` `UserAccountDto` |
+| `POST /api/auth/logout` | Authenticated | `{ refreshToken }` | `204 No Content` |
 
 **Mẫu `AuthTokensDto`:**
 ```json
@@ -69,7 +69,7 @@ Mọi lỗi `4xx`/`5xx` đều trả JSON thống nhất (FE dùng 1 hàm `norma
 
 | Method & Route | Quyền | Query | Response (`Status`) |
 | :--- | :--- | :--- | :--- |
-| `GET /api/users` *(Mới — BE-1)* | `ChairOnly` | `?role=Reviewer` | `200` `UserSummaryDto[]` |
+| `GET /api/users` | `ChairOnly` | `?role=Reviewer` | `200` `UserSummaryDto[]` |
 
 **Mẫu `UserSummaryDto`:**
 ```json
@@ -94,7 +94,7 @@ Mọi lỗi `4xx`/`5xx` đều trả JSON thống nhất (FE dùng 1 hàm `norma
 | `POST /api/papers/conferences` | `ChairOnly` | `{ acronym, name, description, submissionDeadlineUtc }` | `201` `ConferenceDto` |
 | `GET /api/papers` | Authenticated | `?conferenceId=&status=&search=&page=1&pageSize=10` | `200` `PagedResult<PaperDetailDto>` |
 | `GET /api/papers/{id}` | Owner / Chair | — | `200` `PaperDetailDto` (`403` IDOR) |
-| `GET /api/papers/{id}/blind-view` | Reviewer / Chair | — | `200` `BlindPaperDto` *(ẩn tác giả)* |
+| `GET /api/papers/{id}/blind-view` | Accepted Reviewer / Chair | — | `200` `BlindPaperDto` *(ẩn tác giả)* |
 | `POST /api/papers` | `Author`, `Chair` | `{ conferenceId, title, abstract, keywords, manuscriptUrl }` | `201` `PaperDetailDto` |
 | `PUT /api/papers/{id}` | Owner / Chair | `{ title, abstract, keywords, manuscriptUrl }` | `200` `PaperDetailDto` |
 | `DELETE /api/papers/{id}` | Owner / Chair | — | `204 No Content` |
