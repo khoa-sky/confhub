@@ -39,3 +39,16 @@ docs/srs/
    <input type="checkbox" data-k="MA_DUY_NHAT" data-g="OOP">
    ```
    *(Giá trị `data-g` thuộc: `OOP`, `BE`, `FE`, `Lộ trình`, `UAT`, `DoD`.)*
+
+## 4. Todo toàn dự án và theo ngày
+
+Mở `index.html#s0` để xem **00 — Tiến độ & Todo**. Nguồn chung là `sections/00-tien-do.js`.
+
+- `tasks`: mỗi việc có `id` cố định, `owner`, `title`, `status` (`done`, `blocked`, `pending`), `label`, `evidence`, `revision`. Chỉ đặt `done` khi có bằng chứng đạt mốc trong tiêu đề; phân biệt xong trên nhánh và đã tích hợp/nghiệm thu.
+- `days`: có `date`, `title`, `objective`, `taskIds` tham chiếu task chung. Thêm ngày mới, giữ ngày cũ; công việc lặp hằng ngày cần ID riêng theo ngày.
+- Khi kết quả thay đổi, cập nhật trạng thái/minh chứng và tăng `revision` **của task đó** (ví dụ `2026-12-03-r2`); cập nhật `updatedAt` và nhật ký. Khi tải lại, trình duyệt nhận tick nguồn của revision mới.
+- Tick hai danh sách đồng bộ và lưu cá nhân trong localStorage, không sửa nguồn hoặc chia sẻ sang máy khác. Nút đặt lại khôi phục tick chính thức từ repository.
+- Sidebar chỉ đếm mỗi khóa một lần dù xuất hiện ở nhiều ngày; tổng đó gồm checklist SRS và công việc, không phải tỷ lệ nghiệm thu. Bộ đếm dự án/ngày tính riêng danh sách tương ứng.
+- Giữ minh chứng cũ/mới trong nhật ký. Ngày cũ hiển thị trạng thái hiện tại của task dùng chung; nhật ký ghi kết quả tại thời điểm báo cáo.
+
+Sau mỗi việc hoàn tất hoặc đổi trạng thái, agent cập nhật bảng trước khi báo cáo cuối. Agent worktree báo kết quả cho agent điều phối tổng hợp, không chỉnh checkout khác.

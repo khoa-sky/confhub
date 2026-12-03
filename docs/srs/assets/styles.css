@@ -575,6 +575,21 @@ pre.mermaid {
   color: var(--mu);
 }
 
+.task-jumps { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 20px 0; }
+.task-list { list-style: none; padding: 0; margin: 12px 0 28px; }
+.task-item { padding: 16px 0; border-bottom: 1px solid var(--bd); }
+.task-check { display: flex; align-items: flex-start; gap: 10px; font-weight: 650; cursor: pointer; }
+.task-check input { flex: 0 0 auto; margin-top: 6px; }
+.task-detail { margin: 8px 0 0 28px; font-size: 13px; overflow-wrap: anywhere; }
+.task-detail p { margin: 7px 0 0; color: var(--mu); }
+.task-owner { font-weight: 700; margin-right: 8px; }
+.task-status { display: inline-block; padding: 2px 9px; border-radius: 6px; background: var(--sf-alt); color: var(--mu); border: 1px solid var(--bd); }
+.task-status-done { color: var(--ok); background: var(--oks); }
+.task-status-blocked { color: var(--er); }
+.task-count { font-weight: 700; color: var(--ac); }
+.day-plan { border: 1px solid var(--bd); padding: 16px; border-radius: 10px; margin-bottom: 20px; }
+.day-plan summary { cursor: pointer; font-weight: 700; }
+
 /* Mobile drawer */
 .mobile-only {
   display: none;

@@ -25,22 +25,43 @@
   // Quét trước toàn bộ checkbox (data-k, data-g) từ mọi file phụ để bảng Tiến độ luôn chính xác 100%
   const sectionCheckboxes = {};
   const allCheckboxes = [];
+  const sourceDefaults = {};
+  const seenKeys = new Set();
 
   sections.forEach(function (sec) {
     const tmp = document.createElement("div");
     tmp.innerHTML = sec.html;
     const items = Array.from(tmp.querySelectorAll("input[data-k]")).map(function (cb) {
+      if (cb.dataset.revision) {
+        sourceDefaults[cb.dataset.k] = { checked: cb.defaultChecked, revision: cb.dataset.revision };
+      }
       return { key: cb.dataset.k, group: cb.dataset.g || "Khác" };
     });
-    sectionCheckboxes[sec.id] = items;
+    sectionCheckboxes[sec.id] = Array.from(new Map(items.map(function (item) { return [item.key, item]; })).values());
     items.forEach(function (it) {
-      allCheckboxes.push(it);
+      if (!seenKeys.has(it.key)) {
+        seenKeys.add(it.key);
+        allCheckboxes.push(it);
+      }
     });
   });
+  applySourceDefaults();
+
+  function applySourceDefaults() {
+    const revisions = state._sourceRevisions || {};
+    Object.keys(sourceDefaults).forEach(function (key) {
+      const source = sourceDefaults[key];
+      if (revisions[key] !== source.revision) state[key] = source.checked;
+      revisions[key] = source.revision;
+    });
+    state._sourceRevisions = revisions;
+    saveState();
+  }
 
   function loadState() {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
     } catch (e) {
       return {};
     }
@@ -130,6 +151,7 @@
       ["OOP", "Nhóm OOP · IN4211"],
       ["BE", "Nhóm BE · IN4533"],
       ["FE", "Nhóm FE · IN4529"],
+      ["Công việc", "Todo dự án"],
       ["Lộ trình", "Lộ trình"],
       ["UAT", "Nghiệm thu UAT"],
       ["DoD", "Definition of Done"]
@@ -140,6 +162,16 @@
     });
 
     cardsEl.innerHTML = html;
+  }
+
+  function updateTaskSummaries() {
+    contentPanelEl.querySelectorAll("[data-task-summary]").forEach(function (summary) {
+      const list = document.getElementById(summary.dataset.taskSummary);
+      if (!list) return;
+      const keys = new Set(Array.from(list.querySelectorAll("input[data-k]")).map(function (cb) { return cb.dataset.k; }));
+      const done = Array.from(keys).filter(function (key) { return !!state[key]; }).length;
+      summary.textContent = done + " / " + keys.size + " việc đã tick";
+    });
   }
 
   // ===== Render danh sách tab cột trái =====
@@ -210,13 +242,25 @@
       "</div>" +
       sec.html;
 
+    contentPanelEl.querySelectorAll("[data-task-jump]").forEach(function (link) {
+      link.addEventListener("click", function (event) {
+        event.preventDefault();
+        const target = document.getElementById(link.dataset.taskJump);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
     // Gắn sự kiện checkbox cho các ô tick trong tab hiện tại
     const boxes = contentPanelEl.querySelectorAll("input[data-k]");
     boxes.forEach(function (cb) {
       cb.checked = !!state[cb.dataset.k];
       cb.addEventListener("change", function () {
         state[cb.dataset.k] = cb.checked;
+        boxes.forEach(function (other) {
+          if (other.dataset.k === cb.dataset.k) other.checked = cb.checked;
+        });
         saveState();
+        updateTaskSummaries();
         updateSidebarOverallProgress();
         updateProgressCardsIfVisible();
         renderTabs(tabSearchEl ? tabSearchEl.value : "");
@@ -225,6 +269,7 @@
 
     // Cập nhật tiến độ & tab active
     updateProgressCardsIfVisible();
+    updateTaskSummaries();
     updateSidebarOverallProgress();
     renderTabs(tabSearchEl ? tabSearchEl.value : "");
 
@@ -320,9 +365,9 @@
 
   if (resetProgressBtn) {
     resetProgressBtn.addEventListener("click", function () {
-      if (!confirm("Bạn có chắc muốn xóa toàn bộ dấu tick tiến độ đã lưu trên trình duyệt này?")) return;
+      if (!confirm("Xóa tick cá nhân và khôi phục tiến độ đã xác nhận trong repository?")) return;
       state = {};
-      saveState();
+      applySourceDefaults();
       selectSection(activeId, false);
     });
   }
