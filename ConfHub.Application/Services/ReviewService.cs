@@ -1,11 +1,14 @@
 using ConfHub.Application.DTOs;
 using ConfHub.Application.Interfaces;
+using ConfHub.Domain.Entities;
+using ConfHub.Domain.Enums;
+using ConfHub.Domain.Exceptions;
 using ConfHub.Domain.Interfaces;
 using Microsoft.Extensions.Logging;
 
 namespace ConfHub.Application.Services;
 
-/// <summary>Lệnh nộp phiếu chấm điểm phản biện kín.</summary>
+/// <summary>Command for submitting a blind peer review.</summary>
 public record SubmitReviewCommand(
     Guid PaperId,
     Guid ReviewerId,
@@ -14,8 +17,9 @@ public record SubmitReviewCommand(
     string? ConfidentialCommentsForChair);
 
 /// <summary>
-/// [THÀNH VIÊN 5 - BLIND REVIEW &amp; DAPPER REPORT] Dịch vụ chấm điểm phản biện kín,
-/// kích hoạt Observer Pattern khi đủ 2 phản biện, xuất báo cáo bằng Strategy Pattern và truy vấn thống kê Dapper.
+/// [OOP-4 - BLIND REVIEW, OBSERVER &amp; STRATEGY PATTERNS] Service for submitting blind peer reviews,
+/// automatically finalizing paper decisions and triggering Observer Pattern when 2 reviews are completed,
+/// and exporting conference reports via Strategy Pattern.
 /// </summary>
 public sealed class ReviewService(
     IPaperRepository papers,
@@ -28,63 +32,155 @@ public sealed class ReviewService(
     ILogger<ReviewService> logger)
 {
     /// <summary>
-    /// Phản biện nộp điểm và nhận xét cho bài báo.
-    /// Khi bài báo nhận đủ 2 kết quả phản biện, tự động chốt trạng thái Accepted/Rejected và thông báo qua Observer Pattern.
+    /// Submits a blind peer review score and comments for a paper.
+    /// When the paper receives 2 completed reviews, automatically finalizes Accepted/Rejected status and notifies all IReviewObserver instances.
     /// </summary>
-    public Task<AnonymousReviewDto> SubmitReviewAsync(SubmitReviewCommand cmd, CancellationToken ct = default)
+    public async Task<AnonymousReviewDto> SubmitReviewAsync(SubmitReviewCommand cmd, CancellationToken ct = default)
     {
-        // TODO [Thành viên 5 (feature/m5-review-report-dapper)]:
-        // 1. Kiểm tra bài báo tồn tại.
-        // 2. Kiểm tra ReviewerId có trong danh sách phân công của bài báo không (nếu không ném ForbiddenAccessException 403).
-        // 3. Kiểm tra assignment.Status == InvitationStatus.Accepted (chưa chấp nhận link mời thì không được chấm -> 400).
-        // 4. Kiểm tra đã nộp phiếu chấm cho phân công này chưa qua reviews.ExistsByAssignmentIdAsync(...) (nếu rồi ném ConflictException 409).
-        // 5. Tạo Review.Create(...), gọi reviews.Add(review).
-        // 6. Nếu đủ 2 phản biện, gọi paper.FinalizeDecisionFromReviews(allScores) và lưu unitOfWork.SaveChangesAsync(ct).
-        // 7. Duyệt qua danh sách observers và gọi observer.OnReviewSubmittedAsync(...) (Observer Pattern).
-        _ = (papers, assignments, reviews, observers, exportStrategies, reportQuery, unitOfWork, logger);
-        throw new NotImplementedException("TODO [M5 - Blind Review & Report]: Cài đặt ReviewService.SubmitReviewAsync(...)");
+        var paper = await papers.GetByIdAsync(cmd.PaperId, ct)
+            ?? throw new NotFoundException($"Paper with ID '{cmd.PaperId}' was not found.");
+
+        var paperAssignments = await assignments.GetByPaperIdAsync(cmd.PaperId, ct);
+        var assignment = paperAssignments.FirstOrDefault(a => a.ReviewerId == cmd.ReviewerId)
+            ?? throw new ForbiddenAccessException("You are not assigned as a reviewer for this paper.");
+
+        if (assignment.Status != InvitationStatus.Accepted)
+        {
+            throw new BusinessRuleException("You must accept the one-time review invitation before submitting a review.");
+        }
+
+        if (await reviews.ExistsByAssignmentIdAsync(assignment.Id, ct))
+        {
+            throw new ConflictException("A review has already been submitted for this assignment.");
+        }
+
+        var review = Review.Create(
+            assignment.Id,
+            paper.Id,
+            cmd.ReviewerId,
+            cmd.Score,
+            cmd.CommentsForAuthor,
+            cmd.ConfidentialCommentsForChair);
+
+        reviews.Add(review);
+
+        var existingReviews = await reviews.GetByPaperIdAsync(paper.Id, ct);
+        var allReviews = existingReviews.Any(r => r.Id == review.Id)
+            ? existingReviews.ToList()
+            : [.. existingReviews, review];
+
+        var totalReviewsForPaper = allReviews.Count;
+        if (totalReviewsForPaper >= Paper.RequiredReviewersCount)
+        {
+            var allScores = allReviews.Select(r => r.Score).ToList();
+            paper.FinalizeDecisionFromReviews(allScores);
+        }
+
+        await unitOfWork.SaveChangesAsync(ct);
+
+        logger.LogInformation(
+            "Reviewer {ReviewerId} submitted blind review {ReviewId} (score {Score}) for paper {PaperId}. Total reviews: {TotalReviews}. Paper status: {PaperStatus}",
+            cmd.ReviewerId, review.Id, review.Score, paper.Id, totalReviewsForPaper, paper.Status);
+
+        foreach (var observer in observers)
+        {
+            await observer.OnReviewSubmittedAsync(paper, review, totalReviewsForPaper, ct);
+        }
+
+        return review.ToAnonymousDto(totalReviewsForPaper);
     }
 
     /// <summary>
-    /// Xem kết quả phản biện ẩn danh dành cho Tác giả (Chỉ hiện Reviewer #1, Reviewer #2, ẩn danh tính người chấm).
+    /// Retrieves anonymized blind reviews for a paper (Author sees Reviewer #1, Reviewer #2 without reviewer identity or confidential comments).
     /// </summary>
-    public Task<IReadOnlyList<AnonymousReviewDto>> GetAnonymousReviewsForPaperAsync(
+    public async Task<IReadOnlyList<AnonymousReviewDto>> GetAnonymousReviewsForPaperAsync(
         Guid paperId,
         Guid requestingUserId,
         bool isChair,
         CancellationToken ct = default)
     {
-        // TODO [Thành viên 5 (feature/m5-review-report-dapper)]:
-        // Kiểm tra bài báo tồn tại, kiểm tra chống IDOR (chỉ tác giả bài đó hoặc Chair mới xem được), trả về danh sách AnonymousReviewDto.
-        throw new NotImplementedException("TODO [M5 - Blind Review & Report]: Cài đặt GetAnonymousReviewsForPaperAsync(...)");
+        var paper = await papers.GetByIdAsync(paperId, ct)
+            ?? throw new NotFoundException($"Paper with ID '{paperId}' was not found.");
+
+        if (!isChair && paper.AuthorId != requestingUserId)
+        {
+            throw new ForbiddenAccessException("You are not authorized to view reviews for this paper.");
+        }
+
+        var paperReviews = await reviews.GetByPaperIdAsync(paperId, ct);
+        return paperReviews
+            .OrderBy(r => r.ReviewedAtUtc)
+            .Select((r, idx) => r.ToAnonymousDto(idx + 1))
+            .ToList();
     }
 
-    /// <summary>Xem toàn bộ chi tiết phản biện (kèm tên người chấm và nhận xét mật) dành riêng cho Chair.</summary>
-    public Task<IReadOnlyList<ChairReviewDto>> GetFullReviewsForChairAsync(Guid paperId, CancellationToken ct = default)
+    /// <summary>Retrieves full review details (including reviewer identity and confidential comments) for the Program Chair.</summary>
+    public async Task<IReadOnlyList<ChairReviewDto>> GetFullReviewsForChairAsync(Guid paperId, CancellationToken ct = default)
     {
-        // TODO [Thành viên 5 (feature/m5-review-report-dapper)]:
-        // Trả về danh sách ChairReviewDto cho Ban chương trình.
-        throw new NotImplementedException("TODO [M5 - Blind Review & Report]: Cài đặt GetFullReviewsForChairAsync(...)");
+        _ = await papers.GetByIdAsync(paperId, ct)
+            ?? throw new NotFoundException($"Paper with ID '{paperId}' was not found.");
+
+        var paperReviews = await reviews.GetByPaperIdAsync(paperId, ct);
+        var paperAssignments = await assignments.GetByPaperIdAsync(paperId, ct);
+        var reviewerNamesByAssignment = paperAssignments.ToDictionary(a => a.Id, a => a.ReviewerName);
+
+        return paperReviews
+            .OrderBy(r => r.ReviewedAtUtc)
+            .Select(r => new ChairReviewDto(
+                r.Id,
+                r.ReviewAssignmentId,
+                r.PaperId,
+                r.ReviewerId,
+                reviewerNamesByAssignment.GetValueOrDefault(r.ReviewAssignmentId, "Unknown Reviewer"),
+                r.Score,
+                r.Recommendation.ToString(),
+                r.CommentsForAuthor,
+                r.ConfidentialCommentsForChair,
+                r.ReviewedAtUtc))
+            .ToList();
     }
 
-    /// <summary>Lấy dữ liệu báo cáo tổng hợp hội nghị bằng Dapper (LEFT JOIN, GROUP BY).</summary>
-    public Task<IReadOnlyList<PaperReportRow>> GetPaperReviewReportAsync(
+    /// <summary>Alias for <see cref="GetFullReviewsForChairAsync"/>.</summary>
+    public Task<IReadOnlyList<ChairReviewDto>> GetChairReviewsForPaperAsync(Guid paperId, CancellationToken ct = default) =>
+        GetFullReviewsForChairAsync(paperId, ct);
+
+    /// <summary>Retrieves the aggregated conference paper review summary report via Dapper.</summary>
+    public async Task<IReadOnlyList<PaperReportRow>> GetPaperReviewReportAsync(
         int minCompletedReviews = 0,
         CancellationToken ct = default)
     {
-        // TODO [Thành viên 5 (feature/m5-review-report-dapper)]:
-        // Gọi reportQuery.GetPaperReviewSummaryAsync(minCompletedReviews, ct).
-        throw new NotImplementedException("TODO [M5 - Blind Review & Report]: Cài đặt GetPaperReviewReportAsync(...)");
+        return await reportQuery.GetPaperReviewSummaryAsync(Math.Max(0, minCompletedReviews), ct);
     }
 
-    /// <summary>Xuất báo cáo hội nghị ra định dạng CSV hoặc JSON bằng Strategy Pattern.</summary>
-    public Task<(string Content, string ContentType, string FileName)> ExportReportAsync(
+    /// <summary>Alias for <see cref="GetPaperReviewReportAsync"/>.</summary>
+    public Task<IReadOnlyList<PaperReportRow>> GetPaperReportAsync(
+        int minCompletedReviews = 0,
+        CancellationToken ct = default) =>
+        GetPaperReviewReportAsync(minCompletedReviews, ct);
+
+    /// <summary>Exports the conference summary report to CSV or JSON using the Strategy Pattern.</summary>
+    public async Task<(string Content, string ContentType, string FileName)> ExportReportAsync(
         string format,
         int minCompletedReviews = 0,
         CancellationToken ct = default)
     {
-        // TODO [Thành viên 5 (feature/m5-review-report-dapper)]:
-        // Chọn IReportExportStrategy khớp với tham số format ("CSV" hoặc "JSON") và gọi strategy.Render(rows).
-        throw new NotImplementedException("TODO [M5 - Blind Review & Report]: Cài đặt ExportReportAsync(...)");
+        var normalizedFormat = (format ?? string.Empty).Trim();
+        var strategy = exportStrategies.FirstOrDefault(s =>
+            string.Equals(s.FormatName, normalizedFormat, StringComparison.OrdinalIgnoreCase))
+            ?? throw new BusinessRuleException($"Unsupported report export format '{format}'. Supported formats are CSV and JSON.");
+
+        var rows = await GetPaperReviewReportAsync(minCompletedReviews, ct);
+        var content = strategy.Render(rows);
+        var extension = strategy.FormatName.ToLowerInvariant();
+        var fileName = $"confhub-papers-report.{extension}";
+
+        return (content, strategy.ContentType, fileName);
     }
+
+    /// <summary>Alias for <see cref="ExportReportAsync"/>.</summary>
+    public Task<(string Content, string ContentType, string FileName)> ExportPaperReportAsync(
+        string format,
+        int minCompletedReviews = 0,
+        CancellationToken ct = default) =>
+        ExportReportAsync(format, minCompletedReviews, ct);
 }
