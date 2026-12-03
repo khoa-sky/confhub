@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using ConfHub.Application.DTOs;
+using ConfHub.Application.Interfaces;
 using ConfHub.Application.Services;
 using ConfHub.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -107,5 +109,33 @@ public sealed class AuthController(AuthService authService) : ControllerBase
     {
         var result = await authService.RefreshAsync(new RefreshTokenCommand(req.RefreshToken), ct);
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Retrieves current authenticated user's account information.
+    /// </summary>
+    [HttpGet("me")]
+    [Authorize]
+    [ProducesResponseType(typeof(UserAccountDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<UserAccountDto>> Me(CancellationToken ct)
+    {
+        var userId = Guid.Parse(User.FindFirst("sub")!.Value);
+        var userDto = await authService.MeAsync(userId, ct);
+        return Ok(userDto);
+    }
+
+    /// <summary>
+    /// Logs out the current user by revoking their refresh token.
+    /// </summary>
+    [HttpPost("logout")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Logout([FromBody] RefreshTokenRequest req, CancellationToken ct)
+    {
+        await authService.LogoutAsync(new RefreshTokenCommand(req.RefreshToken), ct);
+        return NoContent();
     }
 }

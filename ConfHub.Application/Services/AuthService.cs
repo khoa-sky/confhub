@@ -1,6 +1,7 @@
 using ConfHub.Application.DTOs;
 using ConfHub.Application.Interfaces;
 using ConfHub.Domain.Constants;
+using ConfHub.Domain.Exceptions;
 using ConfHub.Domain.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -70,5 +71,31 @@ public sealed class AuthService(
         // 3. Nếu stored.IsExpired(DateTime.UtcNow) -> Ném UnauthorizedAccessException.
         // 4. Gọi stored.Revoke(DateTime.UtcNow) để hủy token hiện tại (chỉ dùng 1 lần) và phát cặp token mới.
         throw new NotImplementedException("TODO [M2 - Auth & Security]: Cài đặt AuthService.RefreshAsync(...)");
+    }
+
+    /// <summary>
+    /// Lấy thông tin tài khoản của người dùng hiện tại theo userId từ JWT claims.
+    /// </summary>
+    public async Task<UserAccountDto> MeAsync(Guid userId, CancellationToken ct = default)
+    {
+        var userDto = await userAccounts.FindByIdAsync(userId, ct);
+        if (userDto is null)
+        {
+            throw new BusinessRuleException($"User with id {userId} not found.");
+        }
+        return userDto;
+    }
+
+    /// <summary>
+    /// Hủy đăng ký (revoke refresh token) cho người dùng hiện tại.
+    /// </summary>
+    public Task LogoutAsync(RefreshTokenCommand command, CancellationToken ct = default)
+    {
+        // TODO [Thành viên 2 (feature/m2-auth-security)]:
+        // 1. Băm refresh token và tìm bản ghi trong DB.
+        // 2. Nếu token tồn tại và chưa bị thu hồi -> đánh dấu IsRevoked = true và SaveChangesAsync.
+        // 3. Nếu token không tồn tại -> throwBusinessRuleException("Refresh token không hợp lệ").
+        _ = (command, ct);
+        throw new NotImplementedException("TODO [M2 - Auth & Security]: Cài đặt AuthService.LogoutAsync(...)");
     }
 }
