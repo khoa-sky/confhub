@@ -10,11 +10,12 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using System;
 
 namespace ConfHub.Infrastructure;
 
 /// <summary>
-/// [THÀNH VIÊN 1 - TEAM LEAD] Đăng ký Dependency Injection cho tầng Infrastructure và Application (Chương 3.2 &amp; 4.3).
+/// [THÀNH VIÊN 1 - TEAM LEAD] Đăng ký Dependency Injection cho tầng Infrastructure và Application (Chương 3.2 & 4.3).
 /// </summary>
 public static class DependencyInjection
 {
@@ -61,9 +62,31 @@ public static class DependencyInjection
         services.AddScoped<IInvitationTokenService, HmacInvitationTokenService>();
         services.AddScoped<IUserAccountService, IdentityUserAccountService>();
 
+        // Redis cache-aside configuration (Chapter 4.5)
+        var redisConnectionString = configuration.GetConnectionString("Redis");
+
+        if (!string.IsNullOrWhiteSpace(redisConnectionString))
+        {
+            services.AddSingleton<RedisCacheService>(new RedisCacheService(redisConnectionString));
+        }
+        else
+        {
+            services.AddSingleton<RedisCacheService>(new RedisCacheService(string.Empty));
+        }
+
         // Repositories & Unit of Work (Bọc EfPaperRepository bằng LoggingPaperRepository - Decorator Pattern)
-        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
-        services.AddScoped<IConferenceRepository, EfConferenceRepository>();
+        services.AddScoped<IUnitOfWork>(sp =>
+        {
+            var cache = sp.GetRequiredService<RedisCacheService>();
+            return new EfUnitOfWork(sp.GetRequiredService<ConfHubDbContext>(), cache);
+        });
+
+        services.AddScoped<IConferenceRepository>(sp =>
+        {
+            var cache = sp.GetRequiredService<RedisCacheService>();
+            return new EfConferenceRepository(sp.GetRequiredService<ConfHubDbContext>(), cache);
+        });
+
         services.AddScoped<EfPaperRepository>();
         services.AddScoped<IPaperRepository, LoggingPaperRepository>();
         services.AddScoped<IReviewAssignmentRepository, EfReviewAssignmentRepository>();

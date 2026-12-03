@@ -4,31 +4,99 @@ using ConfHub.Domain.Interfaces;
 using ConfHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using StackExchange.Redis;
 
 namespace ConfHub.Infrastructure.Repositories;
 
 /// <summary>
 /// EF Core implementation of <see cref="IUnitOfWork"/> (Chapter 4.3).
+/// Invalidates conference/report caches after a successful save only when a corresponding tracked entity changed.
 /// </summary>
-public sealed class EfUnitOfWork(ConfHubDbContext db) : IUnitOfWork
+public sealed class EfUnitOfWork(ConfHubDbContext db, RedisCacheService? cache = null) : IUnitOfWork
 {
     /// <inheritdoc />
-    public Task<int> SaveChangesAsync(CancellationToken ct = default) =>
-        db.SaveChangesAsync(ct);
+    public async Task<int> SaveChangesAsync(CancellationToken ct = default)
+    {
+        var conferenceChanged = HasPendingChanges<Conference>();
+        var paperChanged = HasPendingChanges<Paper>();
+        var reviewAssignmentChanged = HasPendingChanges<ReviewAssignment>();
+        var reviewChanged = HasPendingChanges<Review>();
+        var reportAffectingChanged = conferenceChanged || paperChanged || reviewAssignmentChanged || reviewChanged;
+
+        var result = await db.SaveChangesAsync(ct);
+
+        if (cache is not null)
+        {
+            if (conferenceChanged)
+                await cache.InvalidateConferencesAsync(ct);
+
+            if (reportAffectingChanged)
+                await cache.InvalidatePaperReportsAsync(ct);
+        }
+
+        return result;
+    }
+
+    private bool HasPendingChanges<TEntity>() where TEntity : class =>
+        db.ChangeTracker.Entries<TEntity>().Any(e =>
+            e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
 }
 
 /// <summary>
-/// EF Core implementation of <see cref="IConferenceRepository"/>.
+/// EF Core implementation of <see cref="IConferenceRepository"/> with Redis cache-aside.
 /// </summary>
-public sealed class EfConferenceRepository(ConfHubDbContext db) : IConferenceRepository
+public sealed class EfConferenceRepository(ConfHubDbContext db, RedisCacheService? cache = null) : IConferenceRepository
 {
+    /// <summary>Namespaced cache key for the full conference list.</summary>
+    public const string CacheKey = RedisCacheService.ConferenceAllKey;
+
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Conference>> GetAllAsync(CancellationToken ct = default) =>
-        await db.Conferences
+    public async Task<IReadOnlyList<Conference>> GetAllAsync(CancellationToken ct = default)
+    {
+        if (cache is not null)
+        {
+            var cached = await cache.GetAsync<List<ConferenceCacheDto>>(CacheKey, ct);
+            if (cached is not null)
+            {
+                return cached.Select(ReconstructConference).ToList();
+            }
+        }
+
+        var items = await db.Conferences
             .AsNoTracking()
             .OrderBy(c => c.SubmissionDeadlineUtc)
             .ThenBy(c => c.Id)
             .ToListAsync(ct);
+
+        if (cache is not null)
+        {
+            await cache.SetAsync(CacheKey, items.Select(ToCacheDto).ToList(), ttl: null, ct);
+        }
+
+        return items;
+    }
+
+    private static ConferenceCacheDto ToCacheDto(Conference c) =>
+        new(c.Id, c.Acronym, c.Name, c.Description, c.SubmissionDeadlineUtc, c.CreatedAtUtc);
+
+    private Conference ReconstructConference(ConferenceCacheDto dto)
+    {
+        var entity = Conference.Create(dto.Acronym, dto.Name, dto.Description, dto.SubmissionDeadlineUtc);
+        var entry = db.Entry(entity);
+        entry.Property(e => e.Id).CurrentValue = dto.Id;
+        entry.Property(e => e.CreatedAtUtc).CurrentValue = dto.CreatedAtUtc;
+        entry.State = EntityState.Detached;
+        return entity;
+    }
+
+    /// <summary>Explicit cache DTO so the private-ctor/setter domain entity is never serialized directly.</summary>
+    public sealed record ConferenceCacheDto(
+        Guid Id,
+        string Acronym,
+        string Name,
+        string Description,
+        DateTime SubmissionDeadlineUtc,
+        DateTime CreatedAtUtc);
 
     /// <inheritdoc />
     public Task<Conference?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
