@@ -66,7 +66,7 @@ public sealed class DapperPaperReportQuery(ConfHubDbContext db, RedisCacheServic
         }
 
         if (_cache is not null && cacheKey is not null)
-            await _cache.SetAsync(cacheKey, result.ToList(), ttl: null, ct);
+            await _cache.SetAsync(cacheKey, result.ToList(), ttl: RedisCacheService.DefaultTtl, ct);
 
         return result;
     }

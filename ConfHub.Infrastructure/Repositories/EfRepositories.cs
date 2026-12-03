@@ -70,7 +70,7 @@ public sealed class EfConferenceRepository(ConfHubDbContext db, RedisCacheServic
 
         if (cache is not null)
         {
-            await cache.SetAsync(CacheKey, items.Select(ToCacheDto).ToList(), ttl: null, ct);
+            await cache.SetAsync(CacheKey, items.Select(ToCacheDto).ToList(), ttl: RedisCacheService.DefaultTtl, ct);
         }
 
         return items;

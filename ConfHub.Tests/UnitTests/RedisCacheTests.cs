@@ -168,6 +168,150 @@ public sealed class RedisCacheTests
         var conference = Assert.Single(items);
         Assert.Equal("TEST", conference.Acronym);
     }
+
+    [Fact]
+    public async Task ConferenceRepository_OnCacheHit_ReturnsCachedData_WithoutWritingCache()
+    {
+        // Arrange
+        using var db = NewInMemoryDb(nameof(ConferenceRepository_OnCacheHit_ReturnsCachedData_WithoutWritingCache));
+        db.Conferences.Add(Conference.Create("DB", "Database Conference", "Test", DateTime.UtcNow.AddYears(1)));
+        await db.SaveChangesAsync();
+
+        var cachedId = Guid.NewGuid();
+        var cachedDeadline = DateTime.UtcNow.AddYears(2);
+        var cachedCreatedAt = DateTime.UtcNow;
+        var cachedDto = new EfConferenceRepository.ConferenceCacheDto(
+            cachedId, "CACHE", "Cached Conference", "Test", cachedDeadline, cachedCreatedAt);
+
+        var cache = new Mock<RedisCacheService>(string.Empty);
+        cache.Setup(m => m.GetAsync<List<EfConferenceRepository.ConferenceCacheDto>>(
+                EfConferenceRepository.CacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EfConferenceRepository.ConferenceCacheDto> { cachedDto });
+        var repo = new EfConferenceRepository(db, cache.Object);
+
+        // Act
+        var items = await repo.GetAllAsync();
+
+        // Assert
+        var conference = Assert.Single(items);
+        Assert.Equal(cachedId, conference.Id);
+        Assert.Equal("CACHE", conference.Acronym);
+        Assert.Equal(cachedDeadline, conference.SubmissionDeadlineUtc);
+        Assert.Equal(cachedCreatedAt, conference.CreatedAtUtc);
+        Assert.Equal(EntityState.Detached, db.Entry(conference).State);
+        cache.Verify(m => m.SetAsync(
+            It.IsAny<string>(),
+            It.IsAny<List<EfConferenceRepository.ConferenceCacheDto>>(),
+            It.IsAny<TimeSpan?>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ConferenceRepository_OnCacheMiss_ReadsDatabase_AndWritesCacheWithDefaultTtl()
+    {
+        // Arrange
+        using var db = NewInMemoryDb(nameof(ConferenceRepository_OnCacheMiss_ReadsDatabase_AndWritesCacheWithDefaultTtl));
+        var conference = Conference.Create("DB", "Database Conference", "Test", DateTime.UtcNow.AddYears(1));
+        db.Conferences.Add(conference);
+        await db.SaveChangesAsync();
+
+        string? capturedKey = null;
+        TimeSpan? capturedTtl = null;
+        List<EfConferenceRepository.ConferenceCacheDto>? capturedValue = null;
+        var cache = new Mock<RedisCacheService>(string.Empty);
+        cache.Setup(m => m.SetAsync(
+                It.IsAny<string>(),
+                It.IsAny<List<EfConferenceRepository.ConferenceCacheDto>>(),
+                It.IsAny<TimeSpan?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<string, List<EfConferenceRepository.ConferenceCacheDto>, TimeSpan?, CancellationToken>(
+                (key, value, ttl, _) => { capturedKey = key; capturedValue = value; capturedTtl = ttl; })
+            .Returns(Task.CompletedTask);
+        var repo = new EfConferenceRepository(db, cache.Object);
+
+        // Act
+        var items = await repo.GetAllAsync();
+
+        // Assert
+        Assert.Equal(conference.Id, Assert.Single(items).Id);
+        Assert.Equal(EfConferenceRepository.CacheKey, capturedKey);
+        Assert.Equal(RedisCacheService.DefaultTtl, capturedTtl);
+        Assert.Equal(conference.Id, Assert.Single(capturedValue!).Id);
+    }
+
+    [Fact]
+    public async Task DapperReportQuery_OnCacheHit_ReturnsCachedRows_WithoutWritingCache()
+    {
+        // Arrange
+        using var db = NewInMemoryDb(nameof(DapperReportQuery_OnCacheHit_ReturnsCachedRows_WithoutWritingCache));
+        var cachedRow = new PaperReportRow(
+            Guid.NewGuid(), "Cached Paper", "BE2", "Dong Thap University", "Accepted", 2, 2, 4.5);
+        var cache = new Mock<RedisCacheService>(string.Empty);
+        var cacheKey = cache.Object.BuildPaperReportCacheKey(0, 2);
+        cache.Setup(m => m.GetPaperReportCacheKeyAsync(2, It.IsAny<CancellationToken>())).ReturnsAsync(cacheKey);
+        cache.Setup(m => m.GetAsync<List<PaperReportRow>>(cacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<PaperReportRow> { cachedRow });
+        var query = new DapperPaperReportQuery(db, cache.Object);
+
+        // Act
+        var rows = await query.GetPaperReviewSummaryAsync(2);
+
+        // Assert
+        Assert.Equal(cachedRow, Assert.Single(rows));
+        cache.Verify(m => m.SetAsync(
+            It.IsAny<string>(),
+            It.IsAny<List<PaperReportRow>>(),
+            It.IsAny<TimeSpan?>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DapperReportQuery_OnCacheMiss_ReadsDatabase_AndWritesCacheWithDefaultTtl()
+    {
+        // Arrange
+        using var db = NewInMemoryDb(nameof(DapperReportQuery_OnCacheMiss_ReadsDatabase_AndWritesCacheWithDefaultTtl));
+        string? capturedKey = null;
+        TimeSpan? capturedTtl = null;
+        var cache = new Mock<RedisCacheService>(string.Empty);
+        var cacheKey = cache.Object.BuildPaperReportCacheKey(0, 0);
+        cache.Setup(m => m.GetPaperReportCacheKeyAsync(0, It.IsAny<CancellationToken>())).ReturnsAsync(cacheKey);
+        cache.Setup(m => m.SetAsync(
+                It.IsAny<string>(),
+                It.IsAny<List<PaperReportRow>>(),
+                It.IsAny<TimeSpan?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<string, List<PaperReportRow>, TimeSpan?, CancellationToken>(
+                (key, _, ttl, __) => { capturedKey = key; capturedTtl = ttl; })
+            .Returns(Task.CompletedTask);
+        var query = new DapperPaperReportQuery(db, cache.Object);
+
+        // Act
+        var rows = await query.GetPaperReviewSummaryAsync(0);
+
+        // Assert
+        Assert.Empty(rows);
+        Assert.Equal(cacheKey, capturedKey);
+        Assert.Equal(RedisCacheService.DefaultTtl, capturedTtl);
+    }
+
+    [Fact]
+    public async Task EfUnitOfWork_AfterPaperChange_InvalidatesReportsOnly()
+    {
+        // Arrange
+        using var db = NewInMemoryDb(nameof(EfUnitOfWork_AfterPaperChange_InvalidatesReportsOnly));
+        var cache = new Mock<RedisCacheService>(string.Empty);
+        var uow = new EfUnitOfWork(db, cache.Object);
+        db.Papers.Add(Paper.Create(
+            Guid.NewGuid(), Guid.NewGuid(), "Author", "author@dthu.edu.vn", "Dong Thap University",
+            "Paper", "Abstract", "security", "https://example.test/paper.pdf"));
+
+        // Act
+        await uow.SaveChangesAsync();
+
+        // Assert
+        cache.Verify(m => m.InvalidateConferencesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        cache.Verify(m => m.InvalidatePaperReportsAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
 }
 
 /// <summary>
@@ -295,5 +439,113 @@ public sealed class RedisCacheIntegrationTests
 
         // Assert - disposed service rejects further use
         await Assert.ThrowsAsync<ObjectDisposedException>(() => service.GetAsync<string>("confhub:test:dispose"));
+    }
+
+    [Fact]
+    public async Task RedisCacheService_ShortTtl_ExpiresCachedEntry()
+    {
+        // Arrange
+        if (!LiveTestsEnabled) return;
+
+        await using var cache = new RedisCacheService(RedisConnection);
+        Assert.True(cache.IsEnabled());
+        const string key = "confhub:test:ttl:expires";
+        await cache.RemoveAsync(key);
+
+        // Act
+        await cache.SetAsync(key, new List<string> { "value" }, TimeSpan.FromSeconds(2));
+        var ttl = await cache.GetTimeToLiveAsync(key);
+        var hitBeforeExpiry = await cache.GetAsync<List<string>>(key);
+        await Task.Delay(TimeSpan.FromMilliseconds(2500));
+        var hitAfterExpiry = await cache.GetAsync<List<string>>(key);
+
+        // Assert
+        Assert.NotNull(ttl);
+        Assert.True(ttl > TimeSpan.Zero && ttl <= TimeSpan.FromSeconds(2));
+        Assert.NotNull(hitBeforeExpiry);
+        Assert.Null(hitAfterExpiry);
+    }
+}
+
+/// <summary>
+/// Opt-in real PostgreSQL Dapper integration test for the report aggregation and bigint-to-int mapping.
+/// Enable with CONFHUB_POSTGRES_LIVE_TESTS=1; uses a temporary database that is dropped in finally.
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class DapperPostgresIntegrationTests
+{
+    private const string LiveEnvVar = "CONFHUB_POSTGRES_LIVE_TESTS";
+
+    private static bool LiveTestsEnabled =>
+        string.Equals(Environment.GetEnvironmentVariable(LiveEnvVar), "1", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Environment.GetEnvironmentVariable(LiveEnvVar), "true", StringComparison.OrdinalIgnoreCase);
+
+    private static string AdminConnection =>
+        Environment.GetEnvironmentVariable("CONFHUB_POSTGRES_CONNECTION")
+        ?? "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=secret";
+
+    [Fact]
+    public async Task DapperReportQuery_OnPostgres_ReturnsIntCounts_AndHonorsMinCompletedReviews()
+    {
+        // Arrange
+        if (!LiveTestsEnabled) return;
+
+        var databaseName = "confhub_be2_verify_" + Guid.NewGuid().ToString("N");
+        await using (var admin = new Npgsql.NpgsqlConnection(AdminConnection))
+        {
+            await admin.OpenAsync();
+            await using var create = new Npgsql.NpgsqlCommand($"CREATE DATABASE \"{databaseName}\"", admin);
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new Npgsql.NpgsqlConnectionStringBuilder(AdminConnection)
+            {
+                Database = databaseName
+            }.ToString();
+            var options = new DbContextOptionsBuilder<ConfHubDbContext>().UseNpgsql(connectionString).Options;
+            await using var db = new ConfHubDbContext(options);
+            await db.Database.EnsureCreatedAsync();
+
+            var conference = Conference.Create("BE2", "BE2 Verify Conference", "desc", DateTime.UtcNow.AddYears(1));
+            var paper = Paper.Create(
+                conference.Id, Guid.NewGuid(), "Author", "author@dthu.edu.vn", "Dong Thap University",
+                "Dapper Report Paper", "abstract", "security", "https://example.test/paper.pdf");
+            var firstAssignment = ReviewAssignment.Create(
+                paper.Id, Guid.NewGuid(), "Reviewer One", "r1@ctu.edu.vn", "Can Tho University",
+                "be2-hash-1", DateTime.UtcNow.AddDays(3));
+            var secondAssignment = ReviewAssignment.Create(
+                paper.Id, Guid.NewGuid(), "Reviewer Two", "r2@hcmut.edu.vn", "HCMUT",
+                "be2-hash-2", DateTime.UtcNow.AddDays(3));
+            db.Conferences.Add(conference);
+            db.Papers.Add(paper);
+            db.ReviewAssignments.AddRange(firstAssignment, secondAssignment);
+            db.Reviews.Add(Review.Create(firstAssignment.Id, paper.Id, firstAssignment.ReviewerId, 5, "Good"));
+            db.Reviews.Add(Review.Create(secondAssignment.Id, paper.Id, secondAssignment.ReviewerId, 4, "Fine"));
+            await db.SaveChangesAsync();
+
+            var query = new DapperPaperReportQuery(db);
+
+            // Act
+            var rows = await query.GetPaperReviewSummaryAsync(0);
+            var higherThresholdRows = await query.GetPaperReviewSummaryAsync(3);
+
+            // Assert
+            var row = Assert.Single(rows);
+            Assert.Equal("BE2", row.ConferenceAcronym);
+            Assert.Equal(2, row.AssignedReviewers);
+            Assert.Equal(2, row.CompletedReviews);
+            Assert.Equal(4.5, row.AverageScore, 2);
+            Assert.Empty(higherThresholdRows);
+        }
+        finally
+        {
+            await using var admin = new Npgsql.NpgsqlConnection(AdminConnection);
+            await admin.OpenAsync();
+            await using var drop = new Npgsql.NpgsqlCommand(
+                $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE)", admin);
+            await drop.ExecuteNonQueryAsync();
+        }
     }
 }

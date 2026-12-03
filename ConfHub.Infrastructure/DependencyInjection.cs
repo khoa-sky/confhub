@@ -15,7 +15,7 @@ using System;
 namespace ConfHub.Infrastructure;
 
 /// <summary>
-/// [THÀNH VIÊN 1 - TEAM LEAD] Đăng ký Dependency Injection cho tầng Infrastructure và Application (Chương 3.2 & 4.3).
+/// [THÀNH VIÊN 1 - TEAM LEAD] Đăng ký Dependency Injection cho tầng Infrastructure và Application (Chương 3.2 &amp; 4.3).
 /// </summary>
 public static class DependencyInjection
 {
@@ -62,17 +62,9 @@ public static class DependencyInjection
         services.AddScoped<IInvitationTokenService, HmacInvitationTokenService>();
         services.AddScoped<IUserAccountService, IdentityUserAccountService>();
 
-        // Redis cache-aside configuration (Chapter 4.5)
+        // Redis cache-aside configuration (Chapter 4.5): lazy/disposable, safe without a live server.
         var redisConnectionString = configuration.GetConnectionString("Redis");
-
-        if (!string.IsNullOrWhiteSpace(redisConnectionString))
-        {
-            services.AddSingleton<RedisCacheService>(new RedisCacheService(redisConnectionString));
-        }
-        else
-        {
-            services.AddSingleton<RedisCacheService>(new RedisCacheService(string.Empty));
-        }
+        services.AddSingleton(_ => new RedisCacheService(redisConnectionString));
 
         // Repositories & Unit of Work (Bọc EfPaperRepository bằng LoggingPaperRepository - Decorator Pattern)
         services.AddScoped<IUnitOfWork>(sp =>
@@ -93,8 +85,11 @@ public static class DependencyInjection
         services.AddScoped<IReviewRepository, EfReviewRepository>();
         services.AddScoped<IRefreshTokenRepository, EfRefreshTokenRepository>();
 
-        // Dapper Report Query
-        services.AddScoped<IPaperReportQuery, DapperPaperReportQuery>();
+        // Dapper Report Query with cache-aside
+        services.AddScoped<IPaperReportQuery>(sp =>
+            new DapperPaperReportQuery(
+                sp.GetRequiredService<ConfHubDbContext>(),
+                sp.GetRequiredService<RedisCacheService>()));
 
         // Design Patterns: Factory, Strategy, Observer
         services.AddScoped<EmailNotificationService>();
