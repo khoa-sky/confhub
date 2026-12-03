@@ -20,6 +20,20 @@ docker compose -p confhub-be3 ps
 npx --yes newman run infra/postman/confhub.collection.json
 ```
 
+### Trusted proxy IP for forwarded headers
+
+The API accepts `X-Forwarded-For` only from the exact IPv4 of the Nginx container on the project network. The compose default is loopback (`127.0.0.1`) via `${TRUSTED_PROXY_IP:-127.0.0.1}`; set `TRUSTED_PROXY_IP` to the real Nginx address for local validation. Start the stack normally first, then inspect and reconfigure the API only:
+
+```powershell
+docker compose -p confhub-be3 up -d --build --wait --wait-timeout 180
+$trustedProxyIp = docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' confhub-be3-nginx
+$env:TRUSTED_PROXY_IP = $trustedProxyIp
+docker compose -p confhub-be3 up -d --no-deps api
+docker compose -p confhub-be3 config | Select-String -Pattern 'ForwardedHeaders__KnownProxies__0'
+```
+
+Inspect the specific Nginx container on the project network (`confhub-be3_default`); do not guess an address or trust whole networks. Repeat the inspect and `--no-deps api` recreation after any Nginx or network change, because a recreated Nginx gets a new IPv4. Empty or untrusted forwarded headers are discarded, so they cannot be used as a rate-limit identity; only the configured proxy's forwarded client IP is accepted. API ports stay internal (`expose` only, no host `ports`) — host-side requests go through Nginx on port 8080.
+
 Wait at least 61 seconds between Newman and Playwright (or repeated runs) to respect the shared auth rate limit of 10 requests/minute/IP. From `frontend/`:
 
 ```powershell
