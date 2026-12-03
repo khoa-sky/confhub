@@ -44,6 +44,7 @@ services:
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=confhub;Username=postgres;Password=${DB_PASSWORD:-secret}"
       ConnectionStrings__Redis: "redis:6379"
       Redis__Configuration: "redis:6379"
+      ForwardedHeaders__KnownProxies__0: "${TRUSTED_PROXY_IP:-127.0.0.1}"
       JwtSettings__Secret: "${JWT_SECRET:-ConfHub_Default_Dev_Jwt_Secret_Key_At_Least_32_Bytes_Long_2026!}"
       InvitationSettings__Secret: "${INVITATION_SECRET:-ConfHub_Default_Dev_Invitation_Hmac_Secret_Key_32_Bytes_2026!}"
     depends_on:
