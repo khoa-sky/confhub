@@ -110,28 +110,33 @@ A --> R[("Redis 7<br/>Cache-aside 2 API")]</pre>
     participant API as InvitationsController
     participant Service as ReviewAssignmentService
     participant TokenSvc as HmacInvitationTokenService
-    participant Domain as Paper / ReviewAssignment
+    participant Domain as Paper & ReviewAssignment
     participant DB as PostgreSQL (EF Core)
 
-    Chair->>API: POST /api/invitations/assign {paperId, reviewerId}
+    Chair->>API: POST /api/invitations/assign (paperId, reviewerId)
     API->>Service: AssignReviewerAsync(cmd)
     Service->>DB: Kiểm tra trùng & đếm số phản biện hoạt động (< 2)
-    Service->>Domain: paper.EnsureCanAssignReviewer(reviewerId, reviewerAffiliation, count)
-    Note over Domain: Chặn COI trùng Affiliation (400) & quá 2 phản biện (409)
+    Service->>Domain: paper.EnsureCanAssignReviewer(reviewerId, affiliation, count)
+    Note over Domain: Chặn COI trùng Affiliation (400)<br/>và quá 2 phản biện (409)
     Service->>TokenSvc: GenerateToken(paperId, reviewerId)
     TokenSvc-->>Service: signedToken (payload.hmacSig) + tokenHash (SHA-256)
     Service->>Domain: ReviewAssignment.Create(..., tokenHash, expiresAt)
     Service->>DB: SaveChangesAsync()
-    API-->>Chair: 201 Created { oneTimeInvitationToken, oneTimeInvitationUrl }
+    API-->>Chair: 201 Created (oneTimeInvitationToken, oneTimeInvitationUrl)
 
-    Reviewer->>API: POST /api/invitations/respond { invitationToken, accept: true }
+    Reviewer->>API: POST /api/invitations/respond (invitationToken, accept)
     API->>Service: RespondToInvitationAsync(cmd)
     Service->>TokenSvc: ValidateToken(invitationToken)
-    Note over TokenSvc: 1. FixedTimeEquals HMAC-SHA256 trước, 2. Hạn dùng sau
+    Note over TokenSvc: 1. FixedTimeEquals HMAC-SHA256 trước<br/>2. Kiểm tra hạn dùng sau
     Service->>DB: GetByTokenHashAsync(tokenHash)
     Service->>Domain: assignment.ConsumeOneTimeInvitation(accept, UtcNow)
-    Note over Domain: Đã dùng -> 409 Conflict; Chưa dùng -> IsInvitationUsed = true
-    Service->>DB: SaveChangesAsync()
-    API-->>Reviewer: 200 OK (Accepted / Declined)</pre>
+    alt Lần mở đầu tiên & còn hạn
+        Domain-->>Service: Đặt IsInvitationUsed = true, Status = Accepted / Declined
+        Service->>DB: SaveChangesAsync()
+        API-->>Reviewer: 200 OK (Accepted / Declined)
+    else Bấm dùng lại lần 2 (IsInvitationUsed == true)
+        Domain-->>Service: Ném ConflictException
+        API-->>Reviewer: 409 Conflict (ProblemDetails)
+    end</pre>
 `
 });

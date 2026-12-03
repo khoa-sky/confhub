@@ -1,12 +1,13 @@
 (function () {
   // ============================================================================
-  // HƯỚNG DẪN DÀNH CHO 4 THÀNH VIÊN KHI CẬP NHẬT TIẾN ĐỘ:
-  // 1. Chỉ sửa bên trong KHỐI TÊN CỦA BẠN (Khoa / Kiệt / Kiên / Thái) để 0% xung đột Git.
-  // 2. Đổi "status" ("pending" | "in_progress" | "blocked" | "done"), "label", "evidence".
-  // 3. BẮT BUỘC tăng chuỗi "revision" của task vừa sửa (VD "2026-12-03-r1" -> "2026-12-04-r1")
-  //    thì trình duyệt mới tự cập nhật lại dấu tick nguồn.
-  // 4. Ghi thêm 1 dòng ngắn vào mảng nhật ký cá nhân (<ten>Logs) ngay dưới khối của bạn.
+  // CẤU TRÚC FILE TIẾN ĐỘ (0% XUNG ĐỘT GIT):
+  // - PHẦN A (4 KHỐI THÀNH VIÊN): Việc chính của 3 môn — CÓ TÍNH VÀO % TIẾN ĐỘ DỰ ÁN.
+  //   Ai chỉ sửa bên trong đúng khối tên mình (Khoa / Kiệt / Kiên / Thái), đổi status,
+  //   ghi evidence và TĂNG chuỗi "revision" (VD r1 -> r2).
+  // - PHẦN B (KHỐI RIÊNG CỦA LEAD KHOA): Bảng giao việc phát sinh / việc nhỏ hằng ngày —
+  //   TÁCH BIỆT, KHÔNG ẢNH HƯỞNG TỚI % TIẾN ĐỘ CHÍNH CỦA ĐỒ ÁN.
   // ============================================================================
+
 
   // ==================== KHỐI 1: ĐINH LÊ ANH KHOA (TEAM LEAD) ====================
   const khoaTasks = [
@@ -208,16 +209,43 @@
   // ==================== HẾT KHỐI 4 (THÁI) ====================
 
 
-  // ==================== MỐC NỀN ĐÃ HỢP NHẤT VÀO MAIN (LỊCH SỬ BẢO LƯU) ====================
+  // ==================== PHẦN B: BẢNG GIAO VIỆC PHÁT SINH CỦA TEAM LEAD (KHOA) ====================
+  // Bảng này dành riêng cho Khoa giao thêm việc nhỏ / nhắc việc hằng ngày cho các bạn.
+  // Mọi mục ở đây TÁCH BIỆT 100%, KHÔNG CỘNG VÀO % TIẾN ĐỘ CHÍNH ở trên!
+  const leadExtraTasks = [
+    {
+      "id": "extra-01-onboarding",
+      "owner": "Kiệt, Kiên, Thái",
+      "date": "03/12/2026",
+      "title": "Pull nhánh main mới nhất, tạo nhánh cá nhân member/<ten> và chạy thử docker compose up -d",
+      "status": "pending",
+      "label": "Nhắc việc đầu đợt",
+      "evidence": "Đọc kỹ docs/HUONG_DAN_VA_PHAN_CONG.md trước khi sửa code để giữ 0% conflict.",
+      "revision": "2026-12-03-r1"
+    },
+    {
+      "id": "extra-02-report-template",
+      "owner": "Cả 4 thành viên",
+      "date": "03/12/2026",
+      "title": "Thống nhất khung sườn mục lục 3 cuốn Báo cáo Word (IN4211, IN4533, IN4529) để ai viết xong ghép vào ngay",
+      "status": "pending",
+      "label": "Chuẩn bị báo cáo",
+      "evidence": "Lấy sẵn Sơ đồ lớp & Sơ đồ tuần tự tại Mục 10 trên trang index.html này.",
+      "revision": "2026-12-03-r1"
+    }
+  ];
+  // ==================== HẾT PHẦN B (VIỆC PHÁT SINH CỦA LEAD) ====================
+
+
+  // ==================== MỐC NỀN ĐÃ HỢP NHẤT VÀO MAIN (BẢO LƯU LỊCH SỬ) ====================
   const baselineTasks = [
     {
       "id": "baseline-main-merge",
       "owner": "Lead + Hệ thống",
-      "course": "3 Môn",
       "title": "Hợp nhất --no-ff toàn bộ 11 nhánh nền tảng vào local main (commit a0d970e)",
       "status": "done",
       "label": "Đã tích hợp main",
-      "evidence": "03/12 11:13 · commit a0d970e hợp nhất baseline 43ffd42/1094c2a vào main (0% conflict): .NET 93/93, FE Vitest 26/26 + lint/typecheck/build, Dapper/Redis live 5/5, Newman 24/24, Playwright E2E 1/1, Docker 5/5 healthy. Chưa phải nghiệm thu cuối (Coverage hiện 40,97% < 55%).",
+      "evidence": "03/12 11:13 · commit a0d970e hợp nhất baseline 43ffd42/1094c2a vào main (0% conflict): .NET 93/93, FE Vitest 26/26 + lint/typecheck/build, Dapper/Redis live 5/5, Newman 24/24, Playwright E2E 1/1, Docker 5/5 healthy. Coverage nền hiện 40,97% (< 55%).",
       "revision": "2026-12-03-m1"
     }
   ];
@@ -229,24 +257,12 @@
     { id: "thai", name: "4. Lăng Quang Thái", branch: "member/thai-review-reports", slice: "Blind Review, Observer/Strategy, Dapper/Redis & E2E", tasks: thaiTasks, logs: thaiLogs }
   ];
 
-  const allActiveTasks = [].concat(khoaTasks, kietTasks, kienTasks, thaiTasks);
-  const taskMap = new Map([].concat(allActiveTasks, baselineTasks).map(task => [task.id, task]));
-
-  const days = [
-    {
-      date: "2026-12-03-team",
-      title: "Giai đoạn 4 thành viên (từ 03/12/2026 · trên nền main a0d970e)",
-      objective: "Cả 4 thành viên cùng tham gia giải quyết trọn vẹn 3 môn (IN4211 + IN4533 + IN4529): đẩy Coverage từ 40,97% lên ≥ 55%, xác nhận GitHub Actions CI xanh, đo Lighthouse, chụp đủ 12 ảnh minh chứng, hoàn thiện 3 Báo cáo Word và tập dượt Demo 5–10 phút.",
-      taskIds: allActiveTasks.map(t => t.id)
-    }
-  ];
-
-  const updatedAt = "03/12/2026 11:20 (UTC+7)";
+  const updatedAt = "03/12/2026 11:38 (UTC+7)";
   const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[character]);
 
-  function renderTasks(items, listId) {
+  function renderMainTasks(items, listId) {
     return '<p class="task-count" data-task-summary="' + listId + '" aria-live="polite"></p>' +
       '<ul class="task-list" id="' + listId + '">' + items.map(task =>
         '<li class="task-item">' +
@@ -262,18 +278,32 @@
       ).join("") + '</ul>';
   }
 
+  function renderAuxTasks(items, listId, keyPrefix) {
+    return '<p class="task-count" data-task-summary="' + listId + '" aria-live="polite"></p>' +
+      '<ul class="task-list" id="' + listId + '">' + items.map(task =>
+        '<li class="task-item">' +
+        '<label class="task-check"><input type="checkbox" data-k="' + keyPrefix + task.id +
+        '" data-exclude-progress="true" data-revision="' + escapeHtml(task.revision) + '"' +
+        (task.status === "done" ? ' checked' : '') + '><span>' + escapeHtml(task.title) + '</span></label>' +
+        '<div class="task-detail"><span class="task-owner">Giao cho: ' + escapeHtml(task.owner) + '</span> ' +
+        (task.date ? '<span class="task-status">' + escapeHtml(task.date) + '</span> ' : '') +
+        '<span class="task-status task-status-' + task.status + '">' + escapeHtml(task.label) + '</span>' +
+        '<p>' + escapeHtml(task.evidence) + '</p></div></li>'
+      ).join("") + '</ul>';
+  }
+
   window.registerSrsSection({
     id: "s0", code: "00", title: "Tiến độ & Todo",
-    heading: "0. Bảng Điều Khiển Tiến Độ 4 Thành Viên (3 Học Phần)", file: "00-tien-do.js",
+    heading: "0. Bảng Điều Khiển Tiến Độ 4 Thành Viên & Giao Việc Của Lead", file: "00-tien-do.js",
     html: `
-<p class="meta">Cập nhật: ${updatedAt} · Nhánh <code>main</code> đã hợp nhất baseline tại <code>a0d970e</code>. Mỗi thành viên cập nhật tiến độ trực tiếp vào đúng khối tên mình trong <code>docs/srs/sections/00-tien-do.js</code> (xem <code>docs/HUONG_DAN_VA_PHAN_CONG.md</code>).</p>
-<div class="note"><b>Cách đọc bảng này:</b> Mỗi thành viên đều có <b>4 đầu việc trải đều cả 3 môn</b> (<code>[IN4211]</code> · <code>[IN4533]</code> · <code>[IN4529]</code> · <code>[3 Môn]</code>). Khi thành viên đổi <code>status: "done"</code> kèm bằng chứng commit/test và tăng <code>revision</code> trong <code>00-tien-do.js</code>, trang này sẽ tự động cập nhật phần trăm.</div>
+<p class="meta">Cập nhật: ${updatedAt} · Nhánh <code>main</code> đã hợp nhất baseline tại <code>a0d970e</code>. Dữ liệu nằm tại <code>docs/srs/sections/00-tien-do.js</code>.</p>
+<div class="note"><b>Phân tách rõ 2 khu vực:</b><br>• <b>Phần 1 (Ở trên):</b> 16 đầu việc chính của 4 thành viên cho cả 3 môn — <b>tính trực tiếp vào % tiến độ dự án</b>.<br>• <b>Phần 2 (Ở dưới):</b> Bảng riêng để <b>Team Lead (Khoa)</b> giao thêm việc nhỏ / nhắc việc phát sinh hằng ngày — <b>không ảnh hưởng tới % tiến độ chính</b>.</div>
 
 <nav class="task-jumps" aria-label="Đi đến danh sách công việc">
-  <a href="#member-overview" data-task-jump="member-overview">Tổng quan 4 thành viên</a>
-  <a href="#member-tasks" data-task-jump="member-tasks">Việc theo từng người</a>
-  <a href="#daily-tasks" data-task-jump="daily-tasks">Kế hoạch đợt hiện tại</a>
-  <a href="#work-log" data-task-jump="work-log">Nhật ký &amp; lịch sử</a>
+  <a href="#member-overview" data-task-jump="member-overview">Thẻ % tiến độ</a>
+  <a href="#member-tasks" data-task-jump="member-tasks">1. Việc chính 4 thành viên</a>
+  <a href="#lead-dispatch" data-task-jump="lead-dispatch">2. Bảng giao việc thêm của Lead</a>
+  <a href="#work-log" data-task-jump="work-log">3. Nhật ký &amp; lịch sử</a>
 </nav>
 
 <section id="member-overview">
@@ -282,31 +312,25 @@
 </section>
 
 <section id="member-tasks">
-  <h3>Công việc chi tiết của 4 thành viên (trên codebase đã merge <code>main</code>)</h3>
+  <h3>1. Việc chính của 4 thành viên (Tính vào % tiến độ 3 môn)</h3>
   ${memberGroups.map(m =>
     '<details class="day-plan" open><summary>' + escapeHtml(m.name) + ' — <code>' + escapeHtml(m.branch) + '</code></summary>' +
     '<p class="meta">Luồng dọc phụ trách: <b>' + escapeHtml(m.slice) + '</b></p>' +
-    renderTasks(m.tasks, "member-list-" + m.id) +
+    renderMainTasks(m.tasks, "member-list-" + m.id) +
     '</details>'
   ).join("")}
 </section>
 
-<section id="daily-tasks">
-  <h3>Kế hoạch tổng hợp giai đoạn hoàn thiện &amp; nghiệm thu</h3>
-  <p class="meta">Dùng chung dấu tick với danh sách từng người ở trên (không đếm lặp trong tổng checklist).</p>
-  ${days.map(day =>
-    '<details class="day-plan"><summary>' + escapeHtml(day.title) + '</summary><p>' + escapeHtml(day.objective) + '</p>' +
-    renderTasks(day.taskIds.map(id => taskMap.get(id)), "day-" + day.date) +
-    '</details>'
-  ).join("")}
-  <details class="day-plan">
-    <summary>Mốc nền tảng đã hợp nhất vào main (commit a0d970e)</summary>
-    ${renderTasks(baselineTasks, "baseline-merged-list")}
-  </details>
+<section id="lead-dispatch">
+  <h3>2. Bảng giao việc phát sinh / nhắc việc riêng của Team Lead (Khoa)</h3>
+  <p class="meta">Dành riêng cho Lead giao thêm đầu việc nhỏ theo ngày cho từng bạn (sửa mảng <code>leadExtraTasks</code> trong <code>00-tien-do.js</code>). Các ô tick ở bảng này <b>độc lập hoàn toàn, không làm thay đổi % tiến độ chính</b> ở trên.</p>
+  <div class="day-plan">
+    ${renderAuxTasks(leadExtraTasks, "lead-extra-list", "LEAD_")}
+  </div>
 </section>
 
 <section id="work-log">
-  <h3>Nhật ký cập nhật của 4 thành viên</h3>
+  <h3>3. Nhật ký cập nhật của 4 thành viên &amp; lịch sử tích hợp</h3>
   ${memberGroups.map(m =>
     '<h4>' + escapeHtml(m.name) + '</h4><ul>' +
     m.logs.map(line => '<li>' + escapeHtml(line) + '</li>').join("") +
@@ -314,7 +338,8 @@
   ).join("")}
 
   <details class="day-plan">
-    <summary>Lịch sử tích hợp trước đó (02/12/2026 – 03/12/2026 · Bảo lưu nguyên trạng)</summary>
+    <summary>Mốc nền tảng đã hợp nhất vào main (commit a0d970e) &amp; Lịch sử 02/12 – 03/12/2026</summary>
+    ${renderAuxTasks(baselineTasks, "baseline-merged-list", "HIST_")}
     <h4>03/12/2026</h4>
     <ul>
       <li>11:13: Hợp nhất <code>--no-ff</code> nhánh <code>khoa-sky/baseline-integration-20261203</code> (<code>43ffd42</code>) vào local <code>main</code> tại commit <code>a0d970e</code> với 0% conflict; working tree sạch.</li>
@@ -329,7 +354,7 @@
   </details>
 </section>
 
-<details><summary>Tổng hợp Checklist yêu cầu SRS hiện có</summary><p class="meta">Các thẻ đếm mục checklist đã tick trong toàn bộ các mục SRS 00–14.</p><div class="cards" id="cards"></div></details>
+<details><summary>Tổng hợp Checklist yêu cầu SRS hiện có</summary><p class="meta">Các thẻ đếm mục checklist đã tick trong toàn bộ các mục SRS 00–14 (không tính bảng việc phát sinh của Lead).</p><div class="cards" id="cards"></div></details>
 `
   });
 })();

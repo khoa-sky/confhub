@@ -39,11 +39,13 @@
         key: cb.dataset.k,
         group: cb.dataset.g || "Khác",
         member: cb.dataset.member || "",
-        course: cb.dataset.course || ""
+        course: cb.dataset.course || "",
+        excludeProgress: cb.dataset.excludeProgress === "true"
       };
     });
-    sectionCheckboxes[sec.id] = Array.from(new Map(items.map(function (item) { return [item.key, item]; })).values());
-    items.forEach(function (it) {
+    const countedItems = items.filter(function (item) { return !item.excludeProgress; });
+    sectionCheckboxes[sec.id] = Array.from(new Map(countedItems.map(function (item) { return [item.key, item]; })).values());
+    countedItems.forEach(function (it) {
       if (!seenKeys.has(it.key)) {
         seenKeys.add(it.key);
         allCheckboxes.push(it);
@@ -327,10 +329,10 @@
     renderMermaidInPanel();
   }
 
-  // ===== Render Mermaid diagram =====
-  function renderMermaidInPanel() {
+  // ===== Render Mermaid diagram (tuần tự để tránh xung đột parser khi có nhiều sơ đồ) =====
+  async function renderMermaidInPanel() {
     if (typeof window.mermaid === "undefined") return;
-    const pres = contentPanelEl.querySelectorAll("pre.mermaid");
+    const pres = Array.from(contentPanelEl.querySelectorAll("pre.mermaid"));
     if (!pres.length) return;
 
     const dark = isDarkTheme();
@@ -340,7 +342,8 @@
       theme: dark ? "dark" : "default"
     });
 
-    pres.forEach(function (pre) {
+    for (let i = 0; i < pres.length; i++) {
+      const pre = pres[i];
       const src = pre.getAttribute("data-src") || pre.textContent.trim();
       pre.setAttribute("data-src", src);
 
@@ -353,17 +356,15 @@
       mount.className = "mermaid-diagram";
       const renderId = "srs-mermaid-" + ++mermaidSeq;
 
-      window.mermaid
-        .render(renderId, src)
-        .then(function (res) {
-          mount.innerHTML = res.svg;
-          pre.parentNode.insertBefore(mount, pre);
-          pre.style.display = "none";
-        })
-        .catch(function () {
-          pre.style.display = "";
-        });
-    });
+      try {
+        const res = await window.mermaid.render(renderId, src);
+        mount.innerHTML = res.svg;
+        pre.parentNode.insertBefore(mount, pre);
+        pre.style.display = "none";
+      } catch (e) {
+        pre.style.display = "";
+      }
+    }
   }
 
   // ===== Điều hướng & sự kiện phụ =====

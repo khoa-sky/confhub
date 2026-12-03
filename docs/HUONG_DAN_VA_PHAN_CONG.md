@@ -129,6 +129,9 @@ Lead (**Khoa**) theo dõi toàn bộ tiến độ nhóm qua trang web trực qua
    - Chạy kiểm tra cú pháp JS nhanh: `node --check docs/srs/sections/00-tien-do.js` (không báo lỗi là chuẩn).
    - Mở `docs/srs/index.html` trên trình duyệt và bấm **F5** (hoặc bấm nút `↺ Đặt lại tick` ở góc dưới bên trái thanh menu) để thấy thanh phần trăm của bạn và của môn học tự động tăng lên!
 
+### Dành riêng cho Team Lead (Khoa) — Giao thêm việc phát sinh hằng ngày:
+Ngay bên dưới 4 khối chính trong `docs/srs/sections/00-tien-do.js` có khối **`const leadExtraTasks = [...]`** (hiển thị tại mục **2. Bảng giao việc phát sinh / nhắc việc riêng của Team Lead** trên `index.html`). Khi cần nhắc việc nhỏ cho bất kỳ thành viên nào, Khoa chỉ cần thêm/sửa 1 phần tử trong `leadExtraTasks` — các mục này vẫn cho tick hoàn thành bình thường nhưng **tách biệt 100%, không làm ảnh hưởng đến `%` tiến độ chính của 3 môn**.
+
 ---
 
 *Cập nhật tài liệu kiến trúc/SRS chi tiết khác (nếu cần): chỉ sửa đúng file phụ `docs/srs/sections/01-tong-quan.js` → `14-rui-ro.js` tương ứng tên hiển thị ở góc phải trang `index.html`.*
