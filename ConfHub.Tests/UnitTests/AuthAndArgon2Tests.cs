@@ -1,6 +1,7 @@
 using ConfHub.Application.DTOs;
 using ConfHub.Application.Services;
 using ConfHub.Domain.Entities;
+using ConfHub.Domain.Exceptions;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Security.Cryptography;
 using System.Text;
@@ -198,4 +199,119 @@ public sealed class AuthAndArgon2Tests
         _refreshTokens.Verify(x => x.Add(It.Is<RefreshTokenRecord>(t => t.TokenHash == "new-hash" && t.UserId == user.Id)), Times.Once);
         _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Refresh_WhenTokenExpired_RevokesTokenAndRejectsWithoutIssuingReplacement()
+    {
+        // Arrange
+        var user = CreateUser();
+        var token = RefreshTokenRecord.Create(user.Id, "expired-hash", DateTime.UtcNow.AddMinutes(-1));
+        _jwtTokens.Setup(x => x.HashRefreshToken("expired-token")).Returns("expired-hash");
+        _refreshTokens.Setup(x => x.FindByHashAsync("expired-hash", It.IsAny<CancellationToken>())).ReturnsAsync(token);
+        // Act
+        var action = () => CreateAuthService().RefreshAsync(new RefreshTokenCommand("expired-token"));
+        // Assert
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(action);
+        Assert.True(token.IsRevoked);
+        _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _refreshTokens.Verify(x => x.Add(It.IsAny<RefreshTokenRecord>()), Times.Never);
+        _refreshTokens.Verify(x => x.RevokeAllForUserAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Register_WhenRoleIsNotAllowed_ThrowsBusinessRuleExceptionWithoutCreatingUser()
+    {
+        // Arrange
+        var command = new RegisterUserCommand(
+            "new@example.test", "Password123!", "New User", "Test University", "Administrator");
+        // Act
+        var action = () => CreateAuthService().RegisterAsync(command);
+        // Assert
+        await Assert.ThrowsAsync<BusinessRuleException>(action);
+        _userAccounts.Verify(x => x.RegisterAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _refreshTokens.Verify(x => x.Add(It.IsAny<RefreshTokenRecord>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Logout_WhenRefreshTokenProvided_RevokesMatchingToken()
+    {
+        // Arrange
+        var user = CreateUser();
+        var token = RefreshTokenRecord.Create(user.Id, "logout-hash", DateTime.UtcNow.AddDays(1));
+        _jwtTokens.Setup(x => x.HashRefreshToken("logout-token")).Returns("logout-hash");
+        _refreshTokens.Setup(x => x.FindByHashAsync("logout-hash", It.IsAny<CancellationToken>())).ReturnsAsync(token);
+        // Act
+        await CreateAuthService().LogoutAsync(user.Id, "logout-token");
+        // Assert
+        Assert.True(token.IsRevoked);
+        _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _refreshTokens.Verify(x => x.RevokeAllForUserAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+    [Fact]
+    public async Task GetCurrentUser_WhenUserExists_ReturnsUserDto()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var expectedUser = new UserAccountDto(userId, "author@example.test",
+            "Test Author", "Test University", ["Author"], []);
+        _userAccounts.Setup(x => x.FindByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(expectedUser);
+
+        // Act
+        var result = await CreateAuthService().GetCurrentUserAsync(userId, It.IsAny<CancellationToken>());
+
+        // Assert
+        Assert.Equal(expectedUser.Id, result.Id);
+        Assert.Equal(expectedUser.Email, result.Email);
+        Assert.Equal(expectedUser.DisplayName, result.DisplayName);
+    }
+
+    [Fact]
+    public async Task GetCurrentUser_WhenUserNotFound_ThrowsNotFoundException()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        _userAccounts.Setup(x => x.FindByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync((UserAccountDto?)null);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<NotFoundException>(() => CreateAuthService().GetCurrentUserAsync(userId, It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task Logout_WhenTokenValid_RevokesToken()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        var refreshToken = "valid-refresh-token";
+        var tokenHash = JwtHash(refreshToken);
+        _jwtTokens.Setup(x => x.HashRefreshToken(refreshToken)).Returns(tokenHash);
+        var token = RefreshTokenRecord.Create(userId, tokenHash, DateTime.UtcNow.AddDays(1));
+        _refreshTokens.Setup(x => x.FindByHashAsync(tokenHash, It.IsAny<CancellationToken>())).ReturnsAsync(token);
+        _userAccounts.Setup(x => x.FindByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(CreateUser());
+
+        // Act
+        await CreateAuthService().LogoutAsync(userId, refreshToken, It.IsAny<CancellationToken>());
+
+        // Assert
+        Assert.True(token.IsRevoked);
+    }
+
+    [Fact]
+    public async Task Logout_WhenTokenNotProvided_RevokesAllUserTokens()
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        _refreshTokens.Setup(x => x.FindByHashAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((RefreshTokenRecord?)null);
+        _userAccounts.Setup(x => x.FindByIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(CreateUser());
+
+        // Act
+        await CreateAuthService().LogoutAsync(userId, null, It.IsAny<CancellationToken>());
+
+        // Assert
+        _refreshTokens.Verify(x => x.RevokeAllForUserAsync(userId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWork.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private static string JwtHash(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
 }

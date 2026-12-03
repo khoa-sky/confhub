@@ -47,6 +47,51 @@ describe("Reviewer invitations", () => {
     expect(alert.textContent).toContain("coi-trace");
     expect(payload).toEqual({ paperId: "paper-1", reviewerId: "reviewer-1", notificationChannel: 1 });
   });
+  it("AssignReviewer_WhenMaxTwoActive_Displays409ProblemAndTrace", async () => {
+    server.use(
+      http.get("http://localhost/api/users", () => HttpResponse.json([
+        { id: "reviewer-1", displayName: "Reviewer One", email: "reviewer1@example.com", affiliation: "Dong Thap University", roles: ["Reviewer"] },
+        { id: "reviewer-2", displayName: "Reviewer Two", email: "reviewer2@example.com", affiliation: "Can Tho University", roles: ["Reviewer"] },
+      ])),
+      http.get("http://localhost/api/invitations/paper/paper-1", () => HttpResponse.json([])),
+      http.post("http://localhost/api/invitations/assign", () =>
+        HttpResponse.json({ title: "Conflict", status: 409, detail: "This paper already has the maximum of 2 active reviewers.", traceId: "max2-trace" }, { status: 409 })),
+    );
+    mount("/papers/paper-1/assign");
+    const option = await screen.findByRole("option", { name: /Reviewer Two.*reviewer2@example.com.*Can Tho University/ });
+    expect(option).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Reviewer"), { target: { value: "reviewer-2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Assign reviewer" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("409 Conflict");
+    expect(alert.textContent).toContain("maximum of 2 active reviewers");
+    expect(alert.textContent).toContain("max2-trace");
+  });
+  it("AssignReviewer_WhenCreated_ShowsInvitationUrlWithCopyLink", async () => {
+    server.use(
+      http.get("http://localhost/api/users", () => HttpResponse.json([
+        { id: "reviewer-1", displayName: "Reviewer One", email: "reviewer1@example.com", affiliation: "Dong Thap University", roles: ["Reviewer"] },
+      ])),
+      http.get("http://localhost/api/invitations/paper/paper-1", () => HttpResponse.json([])),
+      http.post("http://localhost/api/invitations/assign", () => HttpResponse.json({
+        id: "assignment-1", paperId: "paper-1", paperTitle: "Anonymous paper", reviewerId: "reviewer-1",
+        reviewerName: "Reviewer One", reviewerEmail: "reviewer1@example.com", reviewerAffiliation: "Dong Thap University",
+        status: "Pending", isInvitationUsed: false, invitationExpiresAtUtc: "2026-12-06T08:00:00Z",
+        assignedAtUtc: "2026-12-02T08:00:00Z", oneTimeInvitationToken: "signed.token",
+        oneTimeInvitationUrl: "http://localhost:8080/invitations/respond?token=signed.token",
+      }, { status: 201 })),
+    );
+    mount("/papers/paper-1/assign");
+    await screen.findByRole("option", { name: /Reviewer One/ });
+    fireEvent.change(screen.getByLabelText("Reviewer"), { target: { value: "reviewer-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Assign reviewer" }));
+    expect(await screen.findByRole("button", { name: "Copy link" })).toBeTruthy();
+    const input = screen.getByLabelText("One-time invitation URL") as HTMLInputElement;
+    expect(input.value).toBe("http://localhost:8080/invitations/respond?token=signed.token");
+    const open = screen.getByRole("link", { name: "Open invitation" });
+    expect(open.getAttribute("href")).toBe("http://localhost:8080/invitations/respond?token=signed.token");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
   it("RespondToInvitation_WhenUsedTwice_Displays409ConflictAndTrace", async () => {
     let requests = 0;
     server.use(http.post("http://localhost/api/invitations/respond", async ({ request }) => {
@@ -64,5 +109,21 @@ describe("Reviewer invitations", () => {
     expect(alert.textContent).toContain("One-time invitation link has already been used (409 Conflict)");
     expect(alert.textContent).toContain("used-trace");
     expect(requests).toBe(2);
+  });
+  it("RespondToInvitation_WhenDeclined_PostsAcceptFalseAndShowsDeclined", async () => {
+    let payload: unknown;
+    server.use(http.post("http://localhost/api/invitations/respond", async ({ request }) => {
+      payload = await request.json();
+      return HttpResponse.json({ id: "assignment-2", paperTitle: "Anonymous paper", status: "Declined", isInvitationUsed: true });
+    }));
+    mount("/invitations/respond?token=signed.token");
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    await screen.findByText("Invitation Declined");
+    expect(payload).toEqual({ invitationToken: "signed.token", accept: false });
+  });
+  it("RespondToInvitation_WhenTokenMissing_ShowsAlertAndSkipsRequest", async () => {
+    mount("/invitations/respond");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   });
 });

@@ -1,3 +1,9 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
+using System.Net;
 using System.Text;
 using System.Threading.RateLimiting;
 using ConfHub.API.Middleware;
@@ -59,28 +65,44 @@ builder.Services.AddAuthorization(options =>
             ctx.User.HasClaim(Policies.PermissionClaimType, Policies.AssignReviewerPermission)));
 });
 
+// 5b. Cấu hình ForwardedHeaders middleware với bounded trust (Chương 5.4.12)
+// Giữ lại trust mặc định của framework (loopback) và chỉ bổ sung các proxy được cấu hình rõ ràng.
+// TUYỆT ĐỐI không được để KnownProxies VÀ KnownIPNetworks cùng rỗng: khi đó middleware tin mọi proxy.
+// Docker: đặt ForwardedHeaders__KnownProxies__0=<IP container proxy> (xem ConfigureForwardedHeaders).
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    ConfigureForwardedHeaders(options, builder.Configuration));
+
 // 6. Cấu hình Rate Limiting chống Brute-force Login & Spam (Chương 5.4.11)
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
     options.AddPolicy("auth", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    {
+        // Sử dụng IP đã được ForwardedHeaders middleware cấu hình trust populate vào RemoteIpAddress
+        // Không đọc trực tiếp X-Forwarded-For (spoofable) - hãy tin vào middleware đã xử lý
+        // Với bounded trust (loopback + proxy cấu hình rõ), IP spoofable từ header sẽ bị bỏ qua
+        var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            ipAddress,
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(1)
-            }));
+            });
+    });
 
     options.AddPolicy("invitation", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    {
+        var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            ipAddress,
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
                 Window = TimeSpan.FromMinutes(1)
-            }));
+            });
+    });
 });
 
 // 7. Cấu hình CORS (Chương 5.5.4)
@@ -140,6 +162,9 @@ if (autoMigrate)
 }
 
 // Thứ tự Middleware chuẩn (Chương 4.5 & 5.2.10)
+// ForwardedHeaders phải chạy ĐẦU TIÊN để Serilog logging và Rate Limiter đều thấy
+// Connection.RemoteIpAddress đã được resolve từ các proxy được tin tưởng (bounded trust).
+app.UseForwardedHeaders();
 app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -160,7 +185,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Healthcheck endpoint phục vụ Docker Compose & Integration Test (Chương 6.2.8 & 6.3.12)
+// Healthcheck endpoint phục servi Docker Compose & Integration Test (Chương 6.2.8 & 6.3.12)
 app.MapGet("/healthz", () => Results.Ok(new { status = "Healthy", service = "ConfHub.API", timestampUtc = DateTime.UtcNow }))
    .AllowAnonymous();
 
@@ -168,5 +193,41 @@ app.MapControllers();
 
 app.Run();
 
-/// <summary>Partial Program class cho phép WebApplicationFactory truy cập từ project ConfHub.Tests (Chương 6.2.3).</summary>
-public partial class Program;
+/// <summary>
+/// Entry point của API; partial để WebApplicationFactory truy cập từ project ConfHub.Tests (Chương 6.2.3).
+/// </summary>
+public partial class Program
+{
+    /// <summary>
+    /// Cấu hình bounded trust cho ForwardedHeaders: giữ trust mặc định của framework (loopback),
+    /// bổ sung loopback IPv4 và parse an toàn danh sách proxy được cấu hình.
+    /// Giá trị không hợp lệ sẽ ném ngoại lệ (fail-closed) thay vì âm thầm mở rộng vùng tin cậy.
+    /// Docker dùng env var ForwardedHeaders__KnownProxies__0 = IP của container proxy
+    /// (ký hiệu __ trong env tương ứng với : trong IConfiguration).
+    /// </summary>
+    public static void ConfigureForwardedHeaders(ForwardedHeadersOptions options, IConfiguration configuration)
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+        if (!options.KnownProxies.Contains(IPAddress.Loopback))
+        {
+            options.KnownProxies.Add(IPAddress.Loopback);
+        }
+
+        var configuredProxies = configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>();
+
+        foreach (var configuredProxy in configuredProxies ?? [])
+        {
+            if (!IPAddress.TryParse(configuredProxy, out var proxyAddress))
+            {
+                throw new InvalidOperationException(
+                    $"Invalid IP address configured in ForwardedHeaders:KnownProxies: '{configuredProxy}'.");
+            }
+
+            if (!options.KnownProxies.Contains(proxyAddress))
+            {
+                options.KnownProxies.Add(proxyAddress);
+            }
+        }
+    }
+}

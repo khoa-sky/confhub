@@ -45,3 +45,10 @@ Trước khi thực hiện bất kỳ thay đổi mã nguồn nào, AI Agent **P
 2. **Giữ đúng Dependency Rule:** `ConfHub.Domain` không tham chiếu thư viện ngoài; Controller mỏng, lỗi chuẩn **RFC 9457 `ProblemDetails`**.
 3. **Commit theo Conventional Commits (tiếng Anh):** VD `feat(auth): implement Argon2id hasher`, `feat(ui): build blind review page`, `test(assignment): add COI unit tests`.
 4. **Không commit bí mật:** Không bao giờ commit `.env`, JWT/HMAC secret thật, `node_modules/`, `bin/`, `obj/`.
+
+## 4. Cập nhật tiến độ tại Index sau mỗi công việc
+- Theo yêu cầu của người dùng: sau mỗi việc hoàn tất hoặc thay đổi trạng thái, cập nhật mục **00 — Tiến độ & Todo** tại `docs/srs/index.html`; dữ liệu nguồn nằm trong `docs/srs/sections/00-tien-do.js`.
+- Duy trì cả **todo toàn dự án** và **todo theo ngày**. Ghi vai trò phụ trách, trạng thái, commit hoặc minh chứng kiểm thử, blocker và ngày cập nhật; chỉ tick việc có bằng chứng đạt đúng phạm vi.
+- Phân biệt **xong trên nhánh**, **đã tích hợp main** và **đã nghiệm thu**. Không tick Redis/E2E/coverage/CI khi chưa chạy đạt; không cộng số test trên các nhánh thành kết quả chung.
+- Cập nhật `revision` của task khi trạng thái/minh chứng đổi để trình duyệt nhận tiến độ mới; giữ nhật ký ngày cũ và thêm ngày làm việc mới, không ghi đè lịch sử.
+- Agent trong worktree chỉ cập nhật dữ liệu theo dõi ở worktree của mình hoặc báo kết quả cho agent điều phối tổng hợp; không sửa checkout khác. Agent điều phối cập nhật bảng chung khi nhận kết quả. Không sửa source nghiệp vụ để làm nhiệm vụ cập nhật tài liệu.

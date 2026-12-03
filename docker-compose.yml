@@ -1,7 +1,7 @@
 services:
   nginx:
     image: nginx:1.27-alpine
-    container_name: confhub-nginx
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-nginx
     ports:
       - "8080:80"
     volumes:
@@ -21,7 +21,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: confhub-frontend
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-frontend
     expose:
       - "80"
     healthcheck:
@@ -34,7 +34,7 @@ services:
     build:
       context: .
       dockerfile: ConfHub.API/Dockerfile
-    container_name: confhub-api
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-api
     expose:
       - "8080"
     environment:
@@ -44,6 +44,7 @@ services:
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=confhub;Username=postgres;Password=${DB_PASSWORD:-secret}"
       ConnectionStrings__Redis: "redis:6379"
       Redis__Configuration: "redis:6379"
+      ForwardedHeaders__KnownProxies__0: "${TRUSTED_PROXY_IP:-127.0.0.1}"
       JwtSettings__Secret: "${JWT_SECRET:-ConfHub_Default_Dev_Jwt_Secret_Key_At_Least_32_Bytes_Long_2026!}"
       InvitationSettings__Secret: "${INVITATION_SECRET:-ConfHub_Default_Dev_Invitation_Hmac_Secret_Key_32_Bytes_2026!}"
     depends_on:
@@ -59,7 +60,7 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: confhub-postgres
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-postgres
     environment:
       POSTGRES_DB: confhub
       POSTGRES_USER: postgres
@@ -76,7 +77,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: confhub-redis
+    container_name: ${CONFHUB_CONTAINER_PREFIX:-confhub}-redis
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
