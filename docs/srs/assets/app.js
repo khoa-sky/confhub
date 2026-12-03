@@ -329,11 +329,132 @@
     renderMermaidInPanel();
   }
 
+  // ===== Hỗ trợ Zoom, Kéo chuột (Pan) & Toàn màn hình cho sơ đồ Mermaid =====
+  function attachMermaidZoomControls(mount, svgMarkup) {
+    mount.innerHTML =
+      '<div class="mermaid-toolbar">' +
+      '<span class="mermaid-toolbar-hint">Giữ Ctrl + lăn chuột để zoom · Kéo chuột để di chuyển</span>' +
+      '<div class="mermaid-toolbar-actions">' +
+      '<button type="button" class="mermaid-zoom-btn" data-act="out" title="Thu nhỏ">−</button>' +
+      '<button type="button" class="mermaid-zoom-btn" data-act="reset" title="Đặt lại 100%">100%</button>' +
+      '<button type="button" class="mermaid-zoom-btn" data-act="in" title="Phóng to">+</button>' +
+      '<button type="button" class="mermaid-zoom-btn" data-act="full" title="Xem toàn màn hình (Esc để thoát)">⛶ Phóng lớn</button>' +
+      "</div></div>" +
+      '<div class="mermaid-viewport">' + svgMarkup + "</div>";
+
+    const viewport = mount.querySelector(".mermaid-viewport");
+    const svg = viewport.querySelector("svg");
+    const resetBtn = mount.querySelector('[data-act="reset"]');
+    const fullBtn = mount.querySelector('[data-act="full"]');
+    if (!svg) return;
+
+    let scale = 1;
+    let baseWidth = 0;
+    let modalBackdrop = null;
+
+    function measureBaseWidth() {
+      if (baseWidth > 0) return baseWidth;
+      const vb = svg.getAttribute("viewBox");
+      if (vb) {
+        const parts = vb.trim().split(/[\s,]+/);
+        const vbW = parseFloat(parts[2]);
+        if (vbW > 0) {
+          baseWidth = vbW;
+          return baseWidth;
+        }
+      }
+      baseWidth = svg.getBoundingClientRect().width || 760;
+      return baseWidth;
+    }
+
+    function applyScale(nextScale) {
+      scale = Math.min(4, Math.max(0.5, Math.round(nextScale * 100) / 100));
+      const w = measureBaseWidth();
+      if (scale === 1 && !mount.classList.contains("fullscreen")) {
+        svg.style.width = "";
+        svg.style.maxWidth = "100%";
+      } else {
+        svg.style.width = Math.round(w * scale) + "px";
+        svg.style.maxWidth = "none";
+      }
+      resetBtn.textContent = Math.round(scale * 100) + "%";
+    }
+
+    function setFullscreen(open) {
+      if (open === mount.classList.contains("fullscreen")) return;
+      if (open) {
+        modalBackdrop = document.createElement("div");
+        modalBackdrop.className = "mermaid-modal-backdrop";
+        modalBackdrop.addEventListener("click", function () { setFullscreen(false); });
+        document.body.appendChild(modalBackdrop);
+        mount.classList.add("fullscreen");
+        fullBtn.textContent = "✕ Thu gọn";
+        if (scale < 1.25) applyScale(1.25);
+        else applyScale(scale);
+      } else {
+        mount.classList.remove("fullscreen");
+        if (modalBackdrop) {
+          modalBackdrop.remove();
+          modalBackdrop = null;
+        }
+        fullBtn.textContent = "⛶ Phóng lớn";
+        applyScale(scale);
+      }
+    }
+
+    mount.querySelector('[data-act="in"]').addEventListener("click", function () { applyScale(scale + 0.25); });
+    mount.querySelector('[data-act="out"]').addEventListener("click", function () { applyScale(scale - 0.25); });
+    resetBtn.addEventListener("click", function () { applyScale(1); });
+    fullBtn.addEventListener("click", function () { setFullscreen(!mount.classList.contains("fullscreen")); });
+
+    viewport.addEventListener("wheel", function (e) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      applyScale(scale + (e.deltaY < 0 ? 0.2 : -0.2));
+    }, { passive: false });
+
+    let isDown = false;
+    let startX = 0;
+    let startY = 0;
+    let scrollL = 0;
+    let scrollT = 0;
+
+    viewport.addEventListener("mousedown", function (e) {
+      if (e.button !== 0) return;
+      isDown = true;
+      viewport.classList.add("dragging");
+      startX = e.clientX;
+      startY = e.clientY;
+      scrollL = viewport.scrollLeft;
+      scrollT = viewport.scrollTop;
+    });
+
+    window.addEventListener("mousemove", function (e) {
+      if (!isDown) return;
+      viewport.scrollLeft = scrollL - (e.clientX - startX);
+      viewport.scrollTop = scrollT - (e.clientY - startY);
+    });
+
+    window.addEventListener("mouseup", function () {
+      if (!isDown) return;
+      isDown = false;
+      viewport.classList.remove("dragging");
+    });
+
+    window.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && mount.classList.contains("fullscreen")) {
+        setFullscreen(false);
+      }
+    });
+  }
+
   // ===== Render Mermaid diagram (tuần tự để tránh xung đột parser khi có nhiều sơ đồ) =====
   async function renderMermaidInPanel() {
     if (typeof window.mermaid === "undefined") return;
     const pres = Array.from(contentPanelEl.querySelectorAll("pre.mermaid"));
     if (!pres.length) return;
+
+    document.querySelectorAll(".mermaid-modal-backdrop").forEach(function (el) { el.remove(); });
 
     const dark = isDarkTheme();
     window.mermaid.initialize({
@@ -358,8 +479,8 @@
 
       try {
         const res = await window.mermaid.render(renderId, src);
-        mount.innerHTML = res.svg;
         pre.parentNode.insertBefore(mount, pre);
+        attachMermaidZoomControls(mount, res.svg);
         pre.style.display = "none";
       } catch (e) {
         pre.style.display = "";
