@@ -116,30 +116,30 @@
       "owner": "Kiên",
       "course": "IN4211",
       "title": "[IN4211] Kiểm chứng ReviewAssignmentService (COI 400, max 2 PB 409, link 1 lần), Factory & thêm Unit Test nâng Coverage",
-      "status": "pending",
-      "label": "Sẵn sàng nhận việc",
-      "evidence": "Luồng phân công & NotificationServiceFactory đã hợp nhất tại a0d970e; cần bổ sung Unit Test phủ thêm nhánh lỗi/factory để góp phần đạt Coverage ≥ 55%.",
-      "revision": "2026-12-03-r1"
+      "status": "done",
+      "label": "Đã xong trên nhánh Kiên",
+      "evidence": "Commit 7c50980 · thêm 23 test xUnit/Moq & WebApplicationFactory trong ReviewAssignmentAndTokenTests.cs: dotnet test 116/116 pass; ReviewAssignmentService 100%, NotificationServiceFactory & 3 kênh 100%, InvitationsController 100%, UsersController 100%, HmacInvitationTokenService 97,9%; tổng line coverage tăng từ 40,97% lên 50,17% (+9,20%).",
+      "revision": "2026-12-04-r1"
     },
     {
       "id": "kien-be",
       "owner": "Kiên",
       "course": "IN4533",
       "title": "[IN4533] Kiểm chứng HMAC Token, UsersController, Docker/Nginx, chạy Newman 24/24 & xác nhận GitHub Actions CI xanh",
-      "status": "pending",
-      "label": "Chờ xác nhận hosted CI xanh",
-      "evidence": "Local Docker 5/5 healthy và Newman 24/24 đã đạt ở baseline; cần xác nhận hosted GitHub Actions CI xanh hoàn toàn sau khi đủ Coverage ≥ 55%.",
-      "revision": "2026-12-03-r1"
+      "status": "in_progress",
+      "label": "Chờ Docker/Newman & hosted CI",
+      "evidence": "Commits 7c50980, 7622d22 · đã kiểm chứng HTTP tích hợp UsersController (?role=Reviewer & 403), InvitationsController (400 COI, 409 max 2, 409 replay, 400 tampered), HmacInvitationTokenService (97,9%), kiểm tra JSON Postman collection (23 mục) và bật trigger member/** trong .github/workflows/ci.yml. Máy hiện chưa cài Docker/Newman nên chờ chạy live Newman 24/24 & hosted CI sau khi đủ Coverage ≥ 55%.",
+      "revision": "2026-12-04-r1"
     },
     {
       "id": "kien-fe",
       "owner": "Kiên",
       "course": "IN4529",
       "title": "[IN4529] Kiểm chứng 2 màn /papers/:id/assign & /invitations/respond với API thật (400 COI, 409 replay) & Vitest",
-      "status": "pending",
-      "label": "Cần nghiệm thu API thật",
-      "evidence": "Unit test MSW 6/6 đã đạt trên nhánh trước đó; cần kiểm chứng trực tiếp thao tác phân công, copy link và bấm lại lần 2 qua Nginx :8080.",
-      "revision": "2026-12-03-r1"
+      "status": "in_progress",
+      "label": "Vitest 8/8 xanh · chờ kiểm thử :8080",
+      "evidence": "Commit c84206b · mở rộng Invitations.test.tsx lên 8/8 test MSW (thêm test Copy link clipboard, chọn kênh Slack và lỗi 400 token giả mạo); FE lint/typecheck/build và Vitest 28/28 pass. Còn bước kiểm chứng thủ công trực tiếp qua Nginx :8080 khi bật Docker Compose.",
+      "revision": "2026-12-04-r1"
     },
     {
       "id": "kien-report",
@@ -154,7 +154,8 @@
   ];
 
   const kienLogs = [
-    "03/12: Đã phân giao Luồng 3 (Phân công COI, Factory, HMAC, Docker/Nginx/Newman/CI & UI Invitations) trên nền main a0d970e."
+    "03/12: Đã phân giao Luồng 3 (Phân công COI, Factory, HMAC, Docker/Nginx/Newman/CI & UI Invitations) trên nền main a0d970e.",
+    "04/12: Tạo nhánh member/kien-assign-devops; bổ sung 23 test .NET (7c50980, 116/116 pass, coverage 40,97% → 50,17%), 2 test Vitest Invitations (c84206b, 28/28 pass, lint/typecheck/build xanh) và bật CI cho member/** (7622d22)."
   ];
   // ==================== HẾT KHỐI 3 (KIÊN) ====================
 
