@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -125,5 +125,51 @@ describe("Reviewer invitations", () => {
     mount("/invitations/respond");
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  });
+  it("AssignReviewer_WhenCopyLinkClicked_CopiesInvitationUrlToClipboard", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    let payload: unknown;
+    server.use(
+      http.get("http://localhost/api/users", () => HttpResponse.json([
+        { id: "reviewer-1", displayName: "Reviewer One", email: "reviewer1@ctu.edu.vn", affiliation: "Can Tho University", roles: ["Reviewer"] },
+      ])),
+      http.get("http://localhost/api/invitations/paper/paper-1", () => HttpResponse.json([])),
+      http.post("http://localhost/api/invitations/assign", async ({ request }) => {
+        payload = await request.json();
+        return HttpResponse.json({
+          id: "assignment-1", paperId: "paper-1", paperTitle: "Anonymous paper", reviewerId: "reviewer-1",
+          reviewerName: "Reviewer One", reviewerEmail: "reviewer1@ctu.edu.vn", reviewerAffiliation: "Can Tho University",
+          status: "Pending", isInvitationUsed: false, invitationExpiresAtUtc: "2026-12-06T08:00:00Z",
+          assignedAtUtc: "2026-12-02T08:00:00Z", oneTimeInvitationToken: "signed.token",
+          oneTimeInvitationUrl: "http://localhost:8080/invitations/respond?token=signed.token",
+        }, { status: 201 });
+      }),
+    );
+    mount("/papers/paper-1/assign");
+    await screen.findByRole("option", { name: /Reviewer One/ });
+    fireEvent.change(screen.getByLabelText("Reviewer"), { target: { value: "reviewer-1" } });
+    fireEvent.change(screen.getByLabelText("Notification channel"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Assign reviewer" }));
+    const copyButton = await screen.findByRole("button", { name: "Copy link" });
+    fireEvent.click(copyButton);
+    expect(await screen.findByText("Invitation link copied.")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith("http://localhost:8080/invitations/respond?token=signed.token");
+    expect(payload).toEqual({ paperId: "paper-1", reviewerId: "reviewer-1", notificationChannel: 2 });
+  });
+  it("RespondToInvitation_WhenTokenTampered_Displays400ProblemAndTrace", async () => {
+    server.use(
+      http.post("http://localhost/api/invitations/respond", () =>
+        HttpResponse.json(
+          { title: "Bad Request", status: 400, detail: "Invalid or tampered one-time invitation token signature.", traceId: "tampered-trace" },
+          { status: 400 },
+        )),
+    );
+    mount("/invitations/respond?token=bad.signature");
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("400 Bad Request");
+    expect(alert.textContent).toContain("tampered");
+    expect(alert.textContent).toContain("tampered-trace");
   });
 });
